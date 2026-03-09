@@ -37,7 +37,8 @@ streamlit run app.py
 ## Project Structure
 
 - `app.py`: Main entry point and navigation setup.
-- `1_dvs.py`: Veterinary Department dashboard.
-- `2_farm.py`: Farm management and source tracking.
-- `3_distributor.py`: Distribution logistics and retailer dispatch.
-- `4_retailer.py`: Retailer and restaurant end-point tracking.
+- `farm.py`: Farm management and source tracking dashboard.
+- `retailer_gpo.py`: Retailer Group Purchasing Organization (GPO) optimization.
+- `retailer_market.py`: Retailer market intelligence and pricing analytics.
+- `farm.csv`: Dataset containing farm location and production data.
+- `foodlicences.csv`: Dataset for licensed food premises and retailers.
