@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from typing import List, Dict
 from pydantic import BaseModel, Field
 from openai import OpenAI
-from dotenv import load_load; load_dotenv()
+from dotenv import load_dotenv; load_dotenv()
 
 # We define the strict Pydantic model for our structured LLM output
 class SearchQueries(BaseModel):
@@ -27,44 +27,54 @@ class AgenticNewsFetcher:
 
     def __init__(self):
         self.news_api_key = os.getenv("NEWS_API_KEY", "MOCK_KEY_FOR_TESTING")
-        # Ensure you have OPENAI_API_KEY exported in your environment or .env file
-        self.llm_client = OpenAI(api_key=os.getenv("OPENAI_API_KEY", "MOCK_LLM_KEY")) 
+        
+        # Connect to local FastFlowLM (or any local OpenAI-compatible server)
+        self.llm_client = OpenAI(
+            base_url=os.getenv("LLM_BASE_URL", "http://127.0.0.1:52625/v1"),
+            api_key=os.getenv("OPENAI_API_KEY", "flm")
+        )
+        self.llm_model = os.getenv("LLM_MODEL", "deepseek-r1:8b")
+        
         self.base_url = "https://newsapi.org/v2/everything"
         self.domains_str = ",".join(self.ALLOWED_DOMAINS)
 
     def generate_dynamic_queries(self, target_date: str, market_context: str) -> List[str]:
         """
-        Uses OpenAI + Pydantic Structured Outputs to intelligently deduce what to search for.
+        Uses a local LLM to intelligently deduce what to search for.
         """
-        if os.getenv("OPENAI_API_KEY") is None or os.getenv("OPENAI_API_KEY") == "MOCK_LLM_KEY":
-            print("Warning: Mock LLM Key used. Returning fallback structural queries.")
-            return [
-                f"Malaysia chicken poultry prices around {target_date}",
-                f"Global corn soybean price effects {target_date}",
-                f"Malaysian government subsidy policy agriculture {target_date}"
-            ]
-            
         system_prompt = (
             "You are a macroeconomic intelligence agent for a Malaysian poultry agricultural platform. "
-            "You will be given a target date and a short summary of how market variables (corn, soy, forex, chicken prices) "
-            "are currently behaving. Your job is to generate exactly 3 highly targeted Google News search queries "
-            "designed to uncover the REAL-WORLD REASON behind these price movements (e.g., disease, weather, politics)."
-            "Do NOT use operators like OR / AND. Keep queries natural but highly specific."
+            "Generate exactly 3 highly targeted Google News search queries to uncover the real-world reasons behind recent agricultural price movements. "
+            "IMPORTANT: Respond ONLY with a valid JSON object in this exact format: {\"queries\": [\"query1\", \"query2\", \"query3\"]}. "
+            "Do not include any other text or markdown."
         )
         
         user_prompt = f"Date Context: Looking at the period roughly ending on {target_date}.\nMarket Data Synopsis:\n{market_context}"
 
         try:
-            # Native Pydantic Structured Output supported by OpenAI >1.40.0
-            response = self.llm_client.beta.chat.completions.parse(
-                model="gpt-4o-mini",
+            import json
+            # Local open-source models work best with the standard chat.completions.create 
+            # rather than the strict Pydantic beta endpoint which some local servers don't support.
+            response = self.llm_client.chat.completions.create(
+                model=self.llm_model,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt}
-                ],
-                response_format=SearchQueries
+                ]
             )
-            return response.choices[0].message.parsed.queries
+            
+            # Extract content and parse the JSON string returned by the local LLM
+            content = response.choices[0].message.content.strip()
+            
+            # Remove Markdown formatting if the local model hallucinated code blocks
+            if content.startswith("```json"):
+                content = content[7:-3].strip()
+            elif content.startswith("```"):
+                content = content[3:-3].strip()
+                
+            parsed_json = json.loads(content)
+            return parsed_json.get("queries", [])
+            
         except Exception as e:
             print(f"LLM Query Generation Failed: {e}. Falling back to default queries.")
             return [
