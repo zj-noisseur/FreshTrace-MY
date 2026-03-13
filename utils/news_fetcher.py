@@ -2,11 +2,20 @@ import os
 import requests
 from datetime import datetime, timedelta
 from typing import List, Dict
+from pydantic import BaseModel, Field
+from openai import OpenAI
+from dotenv import load_load; load_dotenv()
 
-class FinancialNewsFetcher:
+# We define the strict Pydantic model for our structured LLM output
+class SearchQueries(BaseModel):
+    queries: List[str] = Field(
+        description="A list of 3 deeply specific, highly relevant search queries to investigate the provided economic/agricultural context."
+    )
+
+class AgenticNewsFetcher:
     """
-    Fetches historical news strictly from approved financial/agricultural publishers.
-    Used to supply autonomous LLM agents with explainable context for price variations.
+    An Agentic wrapper that uses an LLM to generate highly targeted search queries 
+    based on the input data context, then fetches strictly from approved financial/agricultural publishers.
     """
     
     # Restrict sources strictly to approved publishers
@@ -16,38 +25,57 @@ class FinancialNewsFetcher:
         "reuters.com"
     ]
 
-    # Pre-defined categorized queries to ensure the LLM has complete context
-    QUERIES = {
-        "covariates": [
-            "Corn futures", 
-            "Soybean meal prices", 
-            "USD MYR forecast"
-        ],
-        "local_market": [
-            "Malaysia chicken price", 
-            "Malaysia poultry farming"
-        ],
-        "exogenous_shocks": [
-            "Malaysia poultry subsidy", 
-            "Avian flu", 
-            "Newcastle disease"
-        ]
-    }
-
-    def __init__(self, api_key: str = None):
-        # We use NewsAPI org format as standard.
-        # Can be replaced with GDELT or DuckDuckgo if prefered.
-        self.api_key = api_key or os.getenv("NEWS_API_KEY", "MOCK_KEY_FOR_TESTING")
+    def __init__(self):
+        self.news_api_key = os.getenv("NEWS_API_KEY", "MOCK_KEY_FOR_TESTING")
+        # Ensure you have OPENAI_API_KEY exported in your environment or .env file
+        self.llm_client = OpenAI(api_key=os.getenv("OPENAI_API_KEY", "MOCK_LLM_KEY")) 
         self.base_url = "https://newsapi.org/v2/everything"
         self.domains_str = ",".join(self.ALLOWED_DOMAINS)
 
-    def fetch_news(self, start_date: str, end_date: str, query: str) -> List[Dict]:
+    def generate_dynamic_queries(self, target_date: str, market_context: str) -> List[str]:
         """
-        Fetches news for a specific query within a strict time window.
-        Dates should be in 'YYYY-MM-DD' format.
+        Uses OpenAI + Pydantic Structured Outputs to intelligently deduce what to search for.
         """
-        if self.api_key == "MOCK_KEY_FOR_TESTING":
-            # Return realistic mock data for hackathon development without API costs
+        if os.getenv("OPENAI_API_KEY") is None or os.getenv("OPENAI_API_KEY") == "MOCK_LLM_KEY":
+            print("Warning: Mock LLM Key used. Returning fallback structural queries.")
+            return [
+                f"Malaysia chicken poultry prices around {target_date}",
+                f"Global corn soybean price effects {target_date}",
+                f"Malaysian government subsidy policy agriculture {target_date}"
+            ]
+            
+        system_prompt = (
+            "You are a macroeconomic intelligence agent for a Malaysian poultry agricultural platform. "
+            "You will be given a target date and a short summary of how market variables (corn, soy, forex, chicken prices) "
+            "are currently behaving. Your job is to generate exactly 3 highly targeted Google News search queries "
+            "designed to uncover the REAL-WORLD REASON behind these price movements (e.g., disease, weather, politics)."
+            "Do NOT use operators like OR / AND. Keep queries natural but highly specific."
+        )
+        
+        user_prompt = f"Date Context: Looking at the period roughly ending on {target_date}.\nMarket Data Synopsis:\n{market_context}"
+
+        try:
+            # Native Pydantic Structured Output supported by OpenAI >1.40.0
+            response = self.llm_client.beta.chat.completions.parse(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt}
+                ],
+                response_format=SearchQueries
+            )
+            return response.choices[0].message.parsed.queries
+        except Exception as e:
+            print(f"LLM Query Generation Failed: {e}. Falling back to default queries.")
+            return [
+                "Malaysia chicken price policy",
+                "Global soybean corn harvest",
+                "USD MYR monetary policy"
+            ]
+
+    def fetch_articles_for_query(self, start_date: str, end_date: str, query: str) -> List[Dict]:
+        """ Executes the actual web request against the News API. """
+        if self.news_api_key == "MOCK_KEY_FOR_TESTING":
             return self._generate_mock_news(start_date, end_date, query)
 
         params = {
@@ -57,7 +85,7 @@ class FinancialNewsFetcher:
             "to": end_date,
             "language": "en",
             "sortBy": "relevancy",
-            "apiKey": self.api_key
+            "apiKey": self.news_api_key
         }
 
         try:
@@ -65,9 +93,8 @@ class FinancialNewsFetcher:
             response.raise_for_status()
             data = response.json()
             
-            # Format to a standardized dictionary
             articles = []
-            for item in data.get("articles", [])[:5]: # Top 5 to save LLM context window mapping
+            for item in data.get("articles", [])[:3]: # Top 3 per dynamic query
                 articles.append({
                     "date": item.get("publishedAt", "")[:10],
                     "source": item.get("source", {}).get("name", "Unknown"),
@@ -75,16 +102,14 @@ class FinancialNewsFetcher:
                     "snippet": item.get("description", "")
                 })
             return articles
-            
         except Exception as e:
             print(f"Error fetching news for '{query}': {e}")
             return []
 
-    def get_context_for_period(self, target_date: str, mode: str = "prior") -> Dict[str, List[Dict]]:
+    def get_agentic_context(self, target_date: str, mode: str, market_context: str) -> Dict:
         """
-        mode: 'prior' (4 weeks before target date) or 'reality' (8 weeks after target date)
-        
-        Fetches all news categories to feed the LLM.
+        The master entry point for the backtesting API.
+        Generates dynamic queries, then fetches the news.
         """
         target_dt = datetime.strptime(target_date, "%Y-%m-%d")
         
@@ -98,48 +123,49 @@ class FinancialNewsFetcher:
         start_str = start_dt.strftime("%Y-%m-%d")
         end_str = end_dt.strftime("%Y-%m-%d")
         
-        print(f"Fetching '{mode}' news from {start_str} to {end_str}...")
+        print(f"--- Agentic Execution: Mode '{mode}' for {start_str} to {end_str} ---")
         
-        # Aggregate all results
-        context = {
-            "covariates_news": [],
-            "local_market_news": [],
-            "exogenous_shocks_news": []
+        # 1. LLM dynamically generates the intelligence queries based on what the Data looks like
+        print("1. Analyzing data context and generating targeted intelligence queries...")
+        dynamic_queries = self.generate_dynamic_queries(target_date, market_context)
+        print(f"   -> LLM Queries generated: {dynamic_queries}")
+        
+        # 2. Execute searches across the restricted high-quality domains
+        print("2. Fetching trusted articles from The Edge, Bloomberg, Reuters...")
+        all_articles = []
+        for q in dynamic_queries:
+            articles = self.fetch_articles_for_query(start_str, end_str, q)
+            all_articles.extend(articles)
+            
+        return {
+            "mode": mode,
+            "target_date": target_date,
+            "queries_used": dynamic_queries,
+            "articles": all_articles
         }
 
-        # Iterate through the structured queries
-        for category, query_list in self.QUERIES.items():
-            consolidated_query = " OR ".join(f'"{q}"' for q in query_list)
-            key_name = f"{category}_news"
-            
-            articles = self.fetch_news(start_str, end_str, consolidated_query)
-            context[key_name].extend(articles)
-            
-        return context
-
     def _generate_mock_news(self, start_date: str, end_date: str, query: str) -> List[Dict]:
-        """A fallback method to ensure development doesn't block on API limits."""
-        if "Malaysia chicken" in query or "subsidy" in query:
-            return [{
-                "date": start_date,
-                "source": "The Edge Malaysia",
-                "title": "Government Considers Floating Chicken Prices",
-                "snippet": "Local poultry farmers warn of price volatility following the unexpected removal of price-ceilings..."
-            }]
-        elif "Soybean" in query or "Corn" in query:
-            return [{
-                "date": start_date,
-                "source": "Reuters",
-                "title": "Brazilian Drought Chokes Soybean Harvest",
-                "snippet": "Global feed costs set to rise as primary soybean exporters restrict futures quotas due to weather shocks."
-            }]
-        return []
+        """Fallback for development without spending API credits."""
+        return [{
+            "date": start_date,
+            "source": ["The Edge Malaysia", "Bloomberg", "Reuters"][hash(query) % 3],
+            "title": f"Simulated Headline regarding: {query[:20]}...",
+            "snippet": f"This is mock article content answering the LLM's dynamic query '{query}' for the time period ending {end_date}."
+        }]
 
 if __name__ == "__main__":
-    # Test execution
-    fetcher = FinancialNewsFetcher()
-    results = fetcher.get_context_for_period("2024-05-01", mode="prior")
+    from dotenv import load_dotenv
+    load_dotenv()
     
-    print("\n--- PRIOR CONTEXT (What the model 'sees' on Day Zero) ---")
+    agent = AgenticNewsFetcher()
+    fake_market_context = "Corn prices spiked by 18% over the last 3 weeks, whilst USD strengthened against MYR. Chicken prices at Farm level remained totally flat."
+    
+    results = agent.get_agentic_context(
+        target_date="2024-05-01", 
+        mode="prior", 
+        market_context=fake_market_context
+    )
+    
     import json
+    print("\n--- Final Agentic Intelligence Payload ---")
     print(json.dumps(results, indent=2))

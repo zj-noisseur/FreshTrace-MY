@@ -2,14 +2,12 @@
 
 **Objective:** Build a fully automated backtesting simulator that allows users to pick a historical date, simulate the exact information asymmetry a farmer would have faced on that date when generating a Forward Contract, and use an LLM combined with historical news to evaluate and explain the model's performance against reality. The LLM must operate autonomously without user prompting.
 
-## 1. News Ingestion & Context Truncation Pipeline
-- [ ] **Implement Historical News Fetcher (`utils/news_fetcher.py`)**
+## 1. Agentic News Ingestion & Context Truncation Pipeline
+- [x] **Implement Historical News Fetcher (`utils/news_fetcher.py`)**  
   - Limit sources strictly to: **The Edge Malaysia**, **Bloomberg**, and **Reuters**.
-  - Implement categorized query structure:
-    1. **Covariates**: (e.g., "Corn futures", "Soybean meal prices", "USD MYR forecast")
-    2. **Local Market**: (e.g., "Malaysia chicken price", "Malaysia poultry farming")
-    3. **Exogenous Shocks**: (e.g., "Malaysia poultry subsidy", "Avian flu", "Newcastle disease")
-  - Build a function: etch_news(start_date, end_date, query).
+- [x] **Implement LLM Query Generator (Pydantic + Native Function Calling)**
+  - Use `openai` and `pydantic` tightly coupled with FastAPI rather than heavy LangChain abstractions.
+  - LLM receives a context string (e.g., date and basic market trend summary) and outputs strictly structured `list[str]` of dynamic, date-aware search queries. 
 - [ ] **Strict Temporal Truncation (The "Prior" State)**  
   - Given the user's selected 	arget_date, fetch the news exclusively from 	arget_date - 4 weeks up to the 	arget_date.
 - [ ] **Strict Temporal Extraction (The "Reality" State)**  
