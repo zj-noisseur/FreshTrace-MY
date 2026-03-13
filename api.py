@@ -98,8 +98,12 @@ def generate_forecast():
             timestamp_column="timestamp"
         )
         
-        # 3. Generate Predictions
-        predictions = predictor.predict(ts_data, known_covariates=known_covariates_ts)
+        # 3. Generate Predictions (Using TemporalFusionTransformer to avoid slow HF/meta tensor issues)
+        predictions = predictor.predict(
+            ts_data, 
+            known_covariates=known_covariates_ts,
+            model="TemporalFusionTransformer" # ~20x faster and ignores Chronos bugs
+        )
         
         # 4. Format Output (extract mean, 0.1, 0.9 quantiles)
         pred_reset = predictions.reset_index()
