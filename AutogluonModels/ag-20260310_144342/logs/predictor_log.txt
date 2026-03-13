@@ -1,0 +1,91 @@
+Beginning AutoGluon training... Time limit = 600s
+AutoGluon will save models to 'C:\Users\bruce\Projects\putrahack\AutogluonModels\ag-20260310_144342'
+=================== System Info ===================
+AutoGluon Version:  1.5.0
+Python Version:     3.13.12
+Operating System:   Windows
+Platform Machine:   AMD64
+Platform Version:   10.0.26200
+CPU Count:          16
+Pytorch Version:    2.9.1+cpu
+CUDA Version:       CUDA is not available
+GPU Memory:         
+Total GPU Memory:   Free: 0.00 GB, Allocated: 0.00 GB, Total: 0.00 GB
+GPU Count:          0
+Memory Avail:       9.23 GB / 31.29 GB (29.5%)
+Disk Space Avail:   274.95 GB / 474.72 GB (57.9%)
+===================================================
+Setting presets to: medium_quality
+
+Fitting with arguments:
+{'enable_ensemble': True,
+ 'eval_metric': MAPE,
+ 'hyperparameters': 'light',
+ 'known_covariates_names': [],
+ 'num_val_windows': 1,
+ 'prediction_length': 30,
+ 'quantile_levels': [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9],
+ 'random_seed': 123,
+ 'refit_every_n_windows': 1,
+ 'refit_full': False,
+ 'skip_model_selection': False,
+ 'target': 'ex_farm_price_rm',
+ 'time_limit': 600,
+ 'verbosity': 2}
+
+Inferred time series frequency: 'D'
+Provided train_data has 945 rows, 1 time series. Median time series length is 945 (min=945, max=945). 
+
+Provided data contains following columns:
+	target: 'ex_farm_price_rm'
+	past_covariates:
+		categorical:        []
+		continuous (float): ['retail_price_rm', 'wholesale_price_rm', 'ex_farm_spread_rm', 'corn_price_usd', 'soybean_price_usd', 'usd_myr_rate', ...]
+
+To learn how to fix incorrectly inferred types, please see documentation for TimeSeriesPredictor.fit
+
+AutoGluon will gauge predictive performance using evaluation metric: 'MAPE'
+	This metric's sign has been flipped to adhere to being higher_is_better. The metric score can be multiplied by -1 to get the metric value.
+===================================================
+
+Starting training. Start time is 2026-03-10 22:43:45
+Models that will be trained: ['SeasonalNaive', 'RecursiveTabular', 'DirectTabular', 'ETS', 'Theta', 'Chronos2', 'TemporalFusionTransformer']
+Training timeseries model SeasonalNaive. Training for up to 73.6s of the 589.1s of remaining time.
+	-0.0041       = Validation score (-MAPE)
+	0.02    s     = Training runtime
+	4.43    s     = Validation (prediction) runtime
+Training timeseries model RecursiveTabular. Training for up to 83.5s of the 584.6s of remaining time.
+	-0.0044       = Validation score (-MAPE)
+	0.76    s     = Training runtime
+	0.17    s     = Validation (prediction) runtime
+Training timeseries model DirectTabular. Training for up to 97.3s of the 583.7s of remaining time.
+	-0.0337       = Validation score (-MAPE)
+	0.71    s     = Training runtime
+	0.08    s     = Validation (prediction) runtime
+Training timeseries model ETS. Training for up to 116.6s of the 582.9s of remaining time.
+	-0.0041       = Validation score (-MAPE)
+	0.02    s     = Training runtime
+	12.28   s     = Validation (prediction) runtime
+Training timeseries model Theta. Training for up to 142.6s of the 570.6s of remaining time.
+	-0.0113       = Validation score (-MAPE)
+	0.02    s     = Training runtime
+	5.51    s     = Validation (prediction) runtime
+Training timeseries model Chronos2. Training for up to 188.3s of the 565.0s of remaining time.
+	-0.0048       = Validation score (-MAPE)
+	32.59   s     = Training runtime
+	0.71    s     = Validation (prediction) runtime
+Training timeseries model TemporalFusionTransformer. Training for up to 265.9s of the 531.7s of remaining time.
+	-0.0042       = Validation score (-MAPE)
+	186.58  s     = Training runtime
+	0.04    s     = Validation (prediction) runtime
+Fitting 1 ensemble(s), in 1 layers.
+Training ensemble model WeightedEnsemble. Training for up to 344.9s.
+	Ensemble weights: {'ETS': 1.0}
+	-0.0041       = Validation score (-MAPE)
+	0.25    s     = Training runtime
+	12.28   s     = Validation (prediction) runtime
+Training complete. Models trained: ['SeasonalNaive', 'RecursiveTabular', 'DirectTabular', 'ETS', 'Theta', 'Chronos2', 'TemporalFusionTransformer', 'WeightedEnsemble']
+Total runtime: 252.06 s
+Best model: SeasonalNaive
+Best model score: -0.0041
+Model not specified in predict, will default to the model with the best validation score: SeasonalNaive
