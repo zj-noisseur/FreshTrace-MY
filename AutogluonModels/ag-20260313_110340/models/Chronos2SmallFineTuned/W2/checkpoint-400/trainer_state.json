@@ -1,0 +1,94 @@
+{
+  "best_global_step": 400,
+  "best_metric": 0.25184985995292664,
+  "best_model_checkpoint": "C:\\Users\\bruce\\Projects\\putrahack\\AutogluonModels\\ag-20260313_110340\\models\\Chronos2SmallFineTuned\\W2\\checkpoint-400",
+  "epoch": 0.4,
+  "eval_steps": 100,
+  "global_step": 400,
+  "is_hyper_param_search": false,
+  "is_local_process_zero": true,
+  "is_world_process_zero": true,
+  "log_history": [
+    {
+      "epoch": 0.1,
+      "grad_norm": 0.6393463611602783,
+      "learning_rate": 9.01e-06,
+      "loss": 0.426,
+      "step": 100
+    },
+    {
+      "epoch": 0.1,
+      "eval_loss": 0.2543817460536957,
+      "eval_runtime": 0.0649,
+      "eval_samples_per_second": 138.695,
+      "eval_steps_per_second": 15.411,
+      "step": 100
+    },
+    {
+      "epoch": 0.2,
+      "grad_norm": 0.9124019742012024,
+      "learning_rate": 8.010000000000001e-06,
+      "loss": 0.3496,
+      "step": 200
+    },
+    {
+      "epoch": 0.2,
+      "eval_loss": 0.26248058676719666,
+      "eval_runtime": 0.0611,
+      "eval_samples_per_second": 147.416,
+      "eval_steps_per_second": 16.38,
+      "step": 200
+    },
+    {
+      "epoch": 0.3,
+      "grad_norm": 0.7068232297897339,
+      "learning_rate": 7.01e-06,
+      "loss": 0.383,
+      "step": 300
+    },
+    {
+      "epoch": 0.3,
+      "eval_loss": 0.26049700379371643,
+      "eval_runtime": 0.0671,
+      "eval_samples_per_second": 134.179,
+      "eval_steps_per_second": 14.909,
+      "step": 300
+    },
+    {
+      "epoch": 0.4,
+      "grad_norm": 1.4483362436294556,
+      "learning_rate": 6.01e-06,
+      "loss": 0.3248,
+      "step": 400
+    },
+    {
+      "epoch": 0.4,
+      "eval_loss": 0.25184985995292664,
+      "eval_runtime": 0.0674,
+      "eval_samples_per_second": 133.544,
+      "eval_steps_per_second": 14.838,
+      "step": 400
+    }
+  ],
+  "logging_steps": 100,
+  "max_steps": 1000,
+  "num_input_tokens_seen": 0,
+  "num_train_epochs": 9223372036854775807,
+  "save_steps": 100,
+  "stateful_callbacks": {
+    "TrainerControl": {
+      "args": {
+        "should_epoch_stop": false,
+        "should_evaluate": false,
+        "should_log": false,
+        "should_save": true,
+        "should_training_stop": false
+      },
+      "attributes": {}
+    }
+  },
+  "total_flos": 0.0,
+  "train_batch_size": 32,
+  "trial_name": null,
+  "trial_params": null
+}
