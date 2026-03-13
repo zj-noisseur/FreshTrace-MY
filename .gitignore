@@ -1,0 +1,4 @@
+AutogluonModels/
+__pycache__/
+*.csv
+.venv/
