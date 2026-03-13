@@ -12,31 +12,14 @@ app = FastAPI(
 )
 
 # Constants
-MODEL_BASE_DIR = "AutogluonModels"
+MODEL_BASE_DIR = "AutogluonModels/model-v1-weekly"
 DATA_FILE = "final_ml_dataset_weekly.csv"
 FORECAST_HORIZON = 8  # Fixed 8-week horizon
 
-def get_latest_model_path() -> str:
-    """Finds the most recently created directory under AutogluonModels."""
-    if not os.path.exists(MODEL_BASE_DIR):
-        raise RuntimeError(f"Model directory '{MODEL_BASE_DIR}' not found.")
-        
-    # Find all subdirectories matching ag-* or model-*
-    subdirs = [os.path.join(MODEL_BASE_DIR, d) for d in os.listdir(MODEL_BASE_DIR)]
-    valid_dirs = [d for d in subdirs if os.path.isdir(d)]
-    
-    if not valid_dirs:
-        raise RuntimeError(f"No models found inside '{MODEL_BASE_DIR}'.")
-    
-    # Sort by modification time to get the latest
-    latest_model = max(valid_dirs, key=os.path.getmtime)
-    return latest_model
-
 # Load model globally (startup)
 try:
-    latest_model_path = get_latest_model_path()
-    print(f"Loading latest AutoGluon model from: {latest_model_path}")
-    predictor = TimeSeriesPredictor.load(latest_model_path)
+    print(f"Loading latest AutoGluon model from: {MODEL_BASE_DIR}")
+    predictor = TimeSeriesPredictor.load(MODEL_BASE_DIR)
 except Exception as e:
     print(f"Warning: Failed to load predictor on startup. {e}")
     predictor = None
@@ -130,7 +113,7 @@ def generate_forecast():
             
         return {
             "status": "success",
-            "model_path": latest_model_path,
+            "model_path": MODEL_BASE_DIR,
             "forecast_horizon_weeks": FORECAST_HORIZON,
             "forecasts": results
         }

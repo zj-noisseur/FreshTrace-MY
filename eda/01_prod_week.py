@@ -30,7 +30,8 @@ predictor = TimeSeriesPredictor(
     prediction_length=8,
     target='ex_farm_price_rm',
     known_covariates_names=known_covariates,
-    eval_metric='MASE'
+    eval_metric='MASE',
+    path='AutogluonModels/model-v1-weekly'
 )
 
 # 5. Train on cut-off data
