@@ -25,6 +25,10 @@ except Exception as e:
     predictor = None
 
 
+@app.get("/")
+def read_root():
+    return {"message": "Welcome to PutraHack API. Visit /docs for the Swagger UI.", "endpoints": ["/health", "/forecast"]}
+
 @app.get("/health")
 def health_check():
     return {"status": "ok", "model_loaded": predictor is not None}
