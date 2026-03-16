@@ -1,5 +1,6 @@
 import os
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -17,8 +18,8 @@ class XaiEvaluator:
         api_key = os.environ.get("GEMINI_API_KEY")
         if not api_key:
             print("[XAI Warning] GEMINI_API_KEY not found in .env")
-        genai.configure(api_key=api_key)
-        self.llm_model = genai.GenerativeModel('gemini-2.5-flash')
+        self.client = genai.Client(api_key=api_key)
+        self.llm_model = 'gemini-2.5-flash'
 
     def evaluate_contract(self, target_date: str, prior_news_summary: str, reality_news_summary: str, model_forecast: list, ground_truth: list) -> str:
         """
@@ -29,11 +30,11 @@ class XaiEvaluator:
             "You are an expert Explainable AI (XAI) Data Scientist evaluating a machine learning model's performance in the Malaysian poultry market. "
             "You will be given the model's 8-week chicken price forecast alongside what ACTUAL prices occurred. "
             "Crucially, you will be given the macroeconomic news of what happened *during those exact 8 weeks* (the reality news). "
-            "Your task is to write a highly analytical evaluation paragraph. You MUST: "
-            "1) Explicitly state how accurate the prediction was compared to reality based on the pre-calculated math. "
-            "2) Explain WHY the actual price moved the way it did by directly correlating the error/trend to the 'Reality 8-Week News Summary'. "
-            "3) Conclude on whether the AI missed a sudden market shift that occurred during the 8 weeks. "
-            "Limit the response to a single, dense paragraph (maximum 6 sentences)."
+            "Your task is to write a clear, highly scannable evaluation. NEVER write dense paragraphs. Use **bolding** for key terms.\n"
+            "Format your output strictly using these 3 bullet points:\n"
+            "- **Accuracy:** [State how accurate the prediction was compared to reality based on the pre-calculated math in 1-2 short sentences]\n"
+            "- **Market Drivers:** [Explain WHY the actual price moved by correlating to the 'Reality 8-Week News Summary' in 1-2 short sentences]\n"
+            "- **Unforeseen Factors:** [Politely emphasize external macroeconomic shifts that influenced the market trend beyond historical patterns in 1 short sentence. Avoid framing this as an AI failure or blindspot.]"
         )
         
         # Format the forecast and ground truth securely
@@ -60,12 +61,12 @@ class XaiEvaluator:
         
         try:
             print(f"   [XAI Debug] Asking Gemini to evaluate the prediction vs reality...")
-            prompt = f"{system_prompt}\n\n{user_prompt}"
-            response = self.llm_model.generate_content(
-                prompt,
-                generation_config=genai.types.GenerationConfig(
+            response = self.client.models.generate_content(
+                model=self.llm_model,
+                contents=user_prompt,
+                config=types.GenerateContentConfig(
                     temperature=0.3,
-                    max_output_tokens=250,
+                    system_instruction=system_prompt,
                 )
             )
             return response.text.strip()

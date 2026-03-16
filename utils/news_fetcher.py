@@ -3,13 +3,17 @@ import requests
 import json
 from datetime import datetime, timedelta
 from typing import List, Dict
-import google.generativeai as genai
+from pydantic import BaseModel, Field
+from google import genai
+from google.genai import types
 from firecrawl import FirecrawlApp
 from dotenv import load_dotenv; load_dotenv()
 
-# We no longer strictly need the Pydantic model for our structured LLM output when relying directly on generation, but left for structure references
-# class SearchQueries(BaseModel):
-#     queries: List[str] = ...
+# We define the strict Pydantic model for our structured LLM output
+class SearchQueries(BaseModel):
+    queries: List[str] = Field(
+        description="A list of 3 deeply specific, highly relevant search queries to investigate the provided economic/agricultural context."
+    )
 
 class AgenticNewsFetcher:
     """
@@ -28,12 +32,11 @@ class AgenticNewsFetcher:
         self.firecrawl_api_key = os.getenv("FIRECRAWL_API_KEY")
         
         # Connect to Gemini API using key from .env
-        api_key = os.getenv("GEMINI_API_KEY")
+        api_key = os.environ.get("GEMINI_API_KEY")
         if not api_key:
-            print("[NewsFetcher Warning] GEMINI_API_KEY not found in .env")
-        else:
-            genai.configure(api_key=api_key)
-        self.llm_model = genai.GenerativeModel('gemini-2.5-flash')
+            print("[News Fetcher Warning] GEMINI_API_KEY not found in .env")
+        self.llm_client = genai.Client(api_key=api_key)
+        self.llm_model = 'gemini-2.5-flash'
         
         if self.firecrawl_api_key and self.firecrawl_api_key != "MOCK_KEY_FOR_TESTING":
             self.firecrawl_client = FirecrawlApp(api_key=self.firecrawl_api_key)
@@ -49,10 +52,11 @@ class AgenticNewsFetcher:
             return "No relevant news found for this period to summarize."
             
         system_prompt = (
-            "You are an expert agricultural economist. I will provide a snapshot of actual "
-            "market data alongside a list of recent news headlines and snippets. "
-            "Write a single, concise paragraph (maximum 4 sentences) summarizing the macroeconomic environment "
-            "and its pressure on the poultry market."
+            "You are an expert agricultural economist. I will provide actual "
+            "market data alongside a list of recent news headlines. "
+            "Summarize the macroeconomic environment and its pressure on the poultry market. "
+            "DO NOT write a dense paragraph. Produce exactly 3 concise, easy-to-read bullet points. "
+            "Use **bold text** to highlight key drivers like prices, inflation, or currency constraints."
         )
         
         # Format the fetched articles into a readable string
@@ -63,13 +67,13 @@ class AgenticNewsFetcher:
         user_prompt = f"Market Data:\n{market_context}\n\nRecent News:\n{news_text}\n\nPlease summarize the economic pressures:"
         
         try:
-            print(f"   [LLM Debug] Asking Gemini to summarize the news...")
-            prompt = f"{system_prompt}\n\n{user_prompt}"
-            response = self.llm_model.generate_content(
-                prompt,
-                generation_config=genai.types.GenerationConfig(
+            print(f"   [LLM Debug] Asking Gemini ({self.llm_model}) to summarize the news...")
+            response = self.llm_client.models.generate_content(
+                model=self.llm_model,
+                contents=user_prompt,
+                config=types.GenerateContentConfig(
                     temperature=0.3,
-                    max_output_tokens=200,
+                    system_instruction=system_prompt,
                 )
             )
             return response.text.strip()

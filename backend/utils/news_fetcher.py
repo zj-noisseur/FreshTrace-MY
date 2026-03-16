@@ -74,6 +74,7 @@ class AgenticNewsFetcher:
                 config=types.GenerateContentConfig(
                     temperature=0.3,
                     system_instruction=system_prompt,
+                    max_output_tokens=600,
                 )
             )
             return response.text.strip()

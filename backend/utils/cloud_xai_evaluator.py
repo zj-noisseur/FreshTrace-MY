@@ -67,6 +67,7 @@ class XaiEvaluator:
                 config=types.GenerateContentConfig(
                     temperature=0.3,
                     system_instruction=system_prompt,
+                    max_output_tokens=800,
                 )
             )
             return response.text.strip()

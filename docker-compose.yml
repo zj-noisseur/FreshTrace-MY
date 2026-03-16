@@ -1,13 +1,33 @@
 version: '3.8'
 
 services:
+  traefik:
+    image: traefik:v3.0
+    container_name: traefik
+    ports:
+      - "80:80"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command:
+      - "--api.dashboard=true"
+      - "--api.insecure=false"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.dashboard.rule=Host(`traefik.yourdomain.com`)"
+      - "traefik.http.routers.dashboard.service=api@internal"
+      - "traefik.http.routers.dashboard.entrypoints=web"
+      # Replace YOUR_GENERATED_HASH_HERE with your htpasswd string
+      - "traefik.http.middlewares.dashboard-auth.basicauth.users=admin:YOUR_GENERATED_HASH_HERE"
+      - "traefik.http.routers.dashboard.middlewares=dashboard-auth"
+
   backend:
     build: 
       context: ./backend
       dockerfile: Dockerfile
     container_name: putrahack_backend
-    ports:
-      - "8000:8000"
     volumes:
       - ./shared_data:/shared_data
       - ./backend:/app
@@ -15,15 +35,20 @@ services:
       - .env
     environment:
       - SHARED_DIR=/shared_data
-    restart: always
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.backend.rule=Host(`app.yourdomain.com`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.backend.entrypoints=web"
+      - "traefik.http.middlewares.strip-api.stripprefix.prefixes=/api"
+      - "traefik.http.routers.backend.middlewares=strip-api"
+      - "traefik.http.services.backend.loadbalancer.server.port=8000"
+    restart: unless-stopped
 
   frontend:
     build: 
       context: ./frontend
       dockerfile: Dockerfile
     container_name: putrahack_frontend
-    ports:
-      - "8501:8501"
     volumes:
       - ./shared_data:/shared_data
       - ./frontend:/app
@@ -32,6 +57,11 @@ services:
     environment:
       - SHARED_DIR=/shared_data
       - API_URL=http://backend:8000/simulate_contract
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.frontend.rule=Host(`app.yourdomain.com`)"
+      - "traefik.http.routers.frontend.entrypoints=web"
+      - "traefik.http.services.frontend.loadbalancer.server.port=8501"
     depends_on:
       - backend
-    restart: always
+    restart: unless-stopped
