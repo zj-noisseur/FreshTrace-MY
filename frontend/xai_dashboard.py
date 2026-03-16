@@ -8,8 +8,8 @@ import json
 import os
 
 # --- CONFIGURATION ---
-API_URL = os.getenv("API_URL", "http://localhost:8000/simulate_contract")
 SHARED_DIR = os.getenv("SHARED_DIR", "../shared_data")
+API_URL = os.getenv("API_URL", "http://localhost:8000/simulate_contract")
 DATA_FILE = os.path.join(SHARED_DIR, "final_ml_dataset_weekly.csv")
 
 st.set_page_config(page_title="PutraHack Contract Engine", page_icon="🐔", layout="wide")

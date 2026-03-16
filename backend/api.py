@@ -22,7 +22,7 @@ app = FastAPI(
 
 # Constants
 SHARED_DIR = os.getenv("SHARED_DIR", "../shared_data")
-MODEL_BASE_DIR = os.path.join(SHARED_DIR, "AutogluonModels", "model-v1-weekly")
+MODEL_BASE_DIR = os.path.join(SHARED_DIR, "AutogluonModels/model-v1-weekly")
 DATA_FILE = os.path.join(SHARED_DIR, "final_ml_dataset_weekly.csv")
 FORECAST_HORIZON = 8  # Fixed 8-week horizon
 
