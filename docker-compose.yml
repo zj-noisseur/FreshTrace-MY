@@ -1,0 +1,37 @@
+version: '3.8'
+
+services:
+  backend:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: putrahack_backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./shared_data:/shared_data
+      - ./backend:/app
+    env_file:
+      - .env
+    environment:
+      - SHARED_DIR=/shared_data
+    restart: always
+
+  frontend:
+    build: 
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: putrahack_frontend
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./shared_data:/shared_data
+      - ./frontend:/app
+    env_file:
+      - .env
+    environment:
+      - SHARED_DIR=/shared_data
+      - API_URL=http://backend:8000/simulate_contract
+    depends_on:
+      - backend
+    restart: always

@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+pandas
+autogluon
+google-genai
+python-dotenv
+firecrawl-py
+pydantic
