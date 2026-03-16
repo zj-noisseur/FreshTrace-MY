@@ -102,7 +102,29 @@ with tab_market:
             # --- EXPLAINABLE AI DIAGNOSTIC SECTIONS ---
             # Unhidden, Explicit XAI Rendering
             st.subheader("🧠 Explainable AI: Strategy & Market Signals")
-            st.caption(f"**Dynamic Model Context:** {payload.get('dynamic_context_generated', '')}")
+            
+            # Extract and render dynamic context as metric cards
+            dyn_ctx = payload.get("dynamic_context", {})
+            st.caption(f"**Trailing 4-Week Reference Window:** Local macroeconomic data available prior to the '{st.session_state.target_date_str}' projection.")
+            if "metrics" in dyn_ctx:
+                mx = dyn_ctx["metrics"]
+                cx1, cx2 = st.columns(2)
+                cx1.metric(
+                    "Global Corn Avg (USD)", 
+                    f"${mx.get('corn_end_usd', 0):.2f}", 
+                    delta=mx.get("corn_trend_pct", "0%"),
+                    delta_color="inverse"
+                )
+                cx2.metric(
+                    "Local Ex-Farm Chicken (RM)", 
+                    f"RM {mx.get('chicken_end_rm', 0):.2f}", 
+                    delta=mx.get("chicken_trend_pct", "0%"),
+                    delta_color="off"
+                )
+            else:
+                st.caption(f"**Dynamic Model Context:** {payload.get('dynamic_context_generated', 'Data not available.')}")
+            
+            st.divider()
             
             st.markdown("### 📋 AI Strategic Diagnosis")
             eval_text = payload.get("xai_strategic_evaluation", "Error fetching evaluation.")

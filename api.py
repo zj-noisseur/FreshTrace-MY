@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 # Import our agentic backtesting news fetcher
 try:
     from utils.news_fetcher import AgenticNewsFetcher
-    from utils.xai_evaluator import XaiEvaluator
+    from utils.cloud_xai_evaluator import XaiEvaluator
 except ImportError:
     AgenticNewsFetcher = None
     XaiEvaluator = None
@@ -177,13 +177,25 @@ def simulate_contract(target_date: str):
         corn_start, corn_end = last_4_weeks['corn_price_usd'].iloc[0], last_4_weeks['corn_price_usd'].iloc[-1]
         chicken_start, chicken_end = last_4_weeks['ex_farm_price_rm'].iloc[0], last_4_weeks['ex_farm_price_rm'].iloc[-1]
         
-        corn_trend = f"{((corn_end - corn_start)/corn_start)*100:.1f}%" if corn_start else "0%"
-        chicken_trend = f"{((chicken_end - chicken_start)/chicken_start)*100:.1f}%" if chicken_start else "0%"
+        corn_trend_pct = f"{((corn_end - corn_start)/corn_start)*100:.1f}%" if corn_start else "0%"
+        chicken_trend_pct = f"{((chicken_end - chicken_start)/chicken_start)*100:.1f}%" if chicken_start else "0%"
         
-        dynamic_market_context = (
-            f"Over the 4 weeks leading up to {target_date}, global corn prices moved by {corn_trend} "
-            f"while local ex-farm chicken prices moved by {chicken_trend}. The final logged chicken price was RM {chicken_end:.2f}."
+        dynamic_market_context_str = (
+            f"Over the 4 weeks leading up to {target_date}, global corn prices moved by {corn_trend_pct} "
+            f"while local ex-farm chicken prices moved by {chicken_trend_pct}. The final logged chicken price was RM {chicken_end:.2f}."
         )
+        
+        dynamic_context_payload = {
+            "text": dynamic_market_context_str,
+            "metrics": {
+                "corn_start_usd": float(corn_start),
+                "corn_end_usd": float(corn_end),
+                "corn_trend_pct": corn_trend_pct,
+                "chicken_start_rm": float(chicken_start),
+                "chicken_end_rm": float(chicken_end),
+                "chicken_trend_pct": chicken_trend_pct
+            }
+        }
         
         # 4. Agentic RAG: Generate news based on the actual sliced reality!
         print(f"[{time.time()-start_time:.2f}s] Initiating AgenticNewsFetcher...")
@@ -191,7 +203,7 @@ def simulate_contract(target_date: str):
         prior_news = agent.get_agentic_context(
             target_date=target_date,
             mode="prior",
-            market_context=dynamic_market_context
+            market_context=dynamic_market_context_str
         )
         print(f"[{time.time()-start_time:.2f}s] AgenticNewsFetcher completed.")
         
@@ -287,7 +299,7 @@ def simulate_contract(target_date: str):
         return {
             "status": "success",
             "simulation_date": target_date,
-            "dynamic_context_generated": dynamic_market_context,
+            "dynamic_context": dynamic_context_payload,
             "agentic_prior_news": prior_news,
             "agentic_reality_news": reality_news,
             "model_forecast": forecast_results,
