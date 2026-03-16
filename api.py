@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 # Import our agentic backtesting news fetcher
 try:
     from utils.news_fetcher import AgenticNewsFetcher
-    from utils.xai_evaluator import XaiEvaluator
+    from utils.cloud_xai_evaluator import XaiEvaluator
 except ImportError:
     AgenticNewsFetcher = None
     XaiEvaluator = None

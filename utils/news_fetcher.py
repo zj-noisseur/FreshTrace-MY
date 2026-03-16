@@ -3,16 +3,13 @@ import requests
 import json
 from datetime import datetime, timedelta
 from typing import List, Dict
-from pydantic import BaseModel, Field
-from openai import OpenAI
+import google.generativeai as genai
 from firecrawl import FirecrawlApp
 from dotenv import load_dotenv; load_dotenv()
 
-# We define the strict Pydantic model for our structured LLM output
-class SearchQueries(BaseModel):
-    queries: List[str] = Field(
-        description="A list of 3 deeply specific, highly relevant search queries to investigate the provided economic/agricultural context."
-    )
+# We no longer strictly need the Pydantic model for our structured LLM output when relying directly on generation, but left for structure references
+# class SearchQueries(BaseModel):
+#     queries: List[str] = ...
 
 class AgenticNewsFetcher:
     """
@@ -30,13 +27,13 @@ class AgenticNewsFetcher:
     def __init__(self):
         self.firecrawl_api_key = os.getenv("FIRECRAWL_API_KEY")
         
-        # Connect to local FastFlowLM (or any local OpenAI-compatible server)
-        self.llm_client = OpenAI(
-            base_url="http://127.0.0.1:52625/v1",
-            api_key="flm",
-            timeout=30.0
-        )
-        self.llm_model = "llama3.2:1b"
+        # Connect to Gemini API using key from .env
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            print("[NewsFetcher Warning] GEMINI_API_KEY not found in .env")
+        else:
+            genai.configure(api_key=api_key)
+        self.llm_model = genai.GenerativeModel('gemini-2.5-flash')
         
         if self.firecrawl_api_key and self.firecrawl_api_key != "MOCK_KEY_FOR_TESTING":
             self.firecrawl_client = FirecrawlApp(api_key=self.firecrawl_api_key)
@@ -66,17 +63,16 @@ class AgenticNewsFetcher:
         user_prompt = f"Market Data:\n{market_context}\n\nRecent News:\n{news_text}\n\nPlease summarize the economic pressures:"
         
         try:
-            print(f"   [LLM Debug] Asking {self.llm_model} to summarize the news...")
-            response = self.llm_client.chat.completions.create(
-                model=self.llm_model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
-                ],
-                temperature=0.3,
-                max_tokens=200
+            print(f"   [LLM Debug] Asking Gemini to summarize the news...")
+            prompt = f"{system_prompt}\n\n{user_prompt}"
+            response = self.llm_model.generate_content(
+                prompt,
+                generation_config=genai.types.GenerationConfig(
+                    temperature=0.3,
+                    max_output_tokens=200,
+                )
             )
-            return response.choices[0].message.content.strip()
+            return response.text.strip()
         except Exception as e:
             print(f"   [LLM Error] Summary Generation Failed: {e}")
             return "Error generating summary due to LLM timeout."
