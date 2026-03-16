@@ -1,9 +1,11 @@
 import os
 import requests
+import json
 from datetime import datetime, timedelta
 from typing import List, Dict
 from pydantic import BaseModel, Field
 from openai import OpenAI
+from firecrawl import FirecrawlApp
 from dotenv import load_dotenv; load_dotenv()
 
 # We define the strict Pydantic model for our structured LLM output
@@ -18,99 +20,120 @@ class AgenticNewsFetcher:
     based on the input data context, then fetches strictly from approved financial/agricultural publishers.
     """
     
-    # Restrict sources strictly to approved publishers
-    ALLOWED_DOMAINS = [
-        "theedgemalaysia.com",
-        "bloomberg.com",
-        "reuters.com"
+    # Fixed robust search queries avoiding LLM generation hallucinations
+    FIXED_QUERIES = [
+        "Malaysia chicken price",
+        "global soybean corn harvest",
+        "Malaysia USD MYR inflation"
     ]
 
     def __init__(self):
-        self.news_api_key = os.getenv("NEWS_API_KEY", "MOCK_KEY_FOR_TESTING")
+        self.firecrawl_api_key = os.getenv("FIRECRAWL_API_KEY")
         
         # Connect to local FastFlowLM (or any local OpenAI-compatible server)
         self.llm_client = OpenAI(
-            base_url=os.getenv("LLM_BASE_URL", "http://127.0.0.1:52625/v1"),
-            api_key=os.getenv("OPENAI_API_KEY", "flm")
+            base_url="http://127.0.0.1:52625/v1",
+            api_key="flm",
+            timeout=30.0
         )
-        self.llm_model = os.getenv("LLM_MODEL", "deepseek-r1:8b")
+        self.llm_model = "llama3.2:1b"
         
-        self.base_url = "https://newsapi.org/v2/everything"
-        self.domains_str = ",".join(self.ALLOWED_DOMAINS)
+        if self.firecrawl_api_key and self.firecrawl_api_key != "MOCK_KEY_FOR_TESTING":
+            self.firecrawl_client = FirecrawlApp(api_key=self.firecrawl_api_key)
+        else:
+            self.firecrawl_client = None
 
-    def generate_dynamic_queries(self, target_date: str, market_context: str) -> List[str]:
+    def summarize_news(self, articles: List[Dict], market_context: str) -> str:
         """
-        Uses a local LLM to intelligently deduce what to search for.
+        Uses the LLM purely for summarization and inference of fetched facts,
+        bypassing query generation completely.
         """
+        if not articles:
+            return "No relevant news found for this period to summarize."
+            
         system_prompt = (
-            "You are a macroeconomic intelligence agent for a Malaysian poultry agricultural platform. "
-            "Generate exactly 3 highly targeted Google News search queries to uncover the real-world reasons behind recent agricultural price movements. "
-            "IMPORTANT: Respond ONLY with a valid JSON object in this exact format: {\"queries\": [\"query1\", \"query2\", \"query3\"]}. "
-            "Do not include any other text or markdown."
+            "You are an expert agricultural economist. I will provide a snapshot of actual "
+            "market data alongside a list of recent news headlines and snippets. "
+            "Write a single, concise paragraph (maximum 4 sentences) summarizing the macroeconomic environment "
+            "and its pressure on the poultry market."
         )
         
-        user_prompt = f"Date Context: Looking at the period roughly ending on {target_date}.\nMarket Data Synopsis:\n{market_context}"
-
+        # Format the fetched articles into a readable string
+        news_text = "\n".join([f"- {a['title']}: {a['snippet']}" for a in articles if "No Results Found" not in a['title']])
+        if not news_text.strip():
+            return "No relevant news found for this period."
+            
+        user_prompt = f"Market Data:\n{market_context}\n\nRecent News:\n{news_text}\n\nPlease summarize the economic pressures:"
+        
         try:
-            import json
-            # Local open-source models work best with the standard chat.completions.create 
-            # rather than the strict Pydantic beta endpoint which some local servers don't support.
+            print(f"   [LLM Debug] Asking {self.llm_model} to summarize the news...")
             response = self.llm_client.chat.completions.create(
                 model=self.llm_model,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt}
-                ]
+                ],
+                temperature=0.3,
+                max_tokens=200
             )
-            
-            # Extract content and parse the JSON string returned by the local LLM
-            content = response.choices[0].message.content.strip()
-            
-            # Remove Markdown formatting if the local model hallucinated code blocks
-            if content.startswith("```json"):
-                content = content[7:-3].strip()
-            elif content.startswith("```"):
-                content = content[3:-3].strip()
-                
-            parsed_json = json.loads(content)
-            return parsed_json.get("queries", [])
-            
+            return response.choices[0].message.content.strip()
         except Exception as e:
-            print(f"LLM Query Generation Failed: {e}. Falling back to default queries.")
-            return [
-                "Malaysia chicken price policy",
-                "Global soybean corn harvest",
-                "USD MYR monetary policy"
-            ]
+            print(f"   [LLM Error] Summary Generation Failed: {e}")
+            return "Error generating summary due to LLM timeout."
 
     def fetch_articles_for_query(self, start_date: str, end_date: str, query: str) -> List[Dict]:
-        """ Executes the actual web request against the News API. """
-        if self.news_api_key == "MOCK_KEY_FOR_TESTING":
+        """ Executes web search via Firecrawl. """
+        if self.firecrawl_api_key == "MOCK_KEY_FOR_TESTING" or not self.firecrawl_client:
             return self._generate_mock_news(start_date, end_date, query)
 
-        params = {
-            "q": query,
-            "domains": self.domains_str,
-            "from": start_date,
-            "to": end_date,
-            "language": "en",
-            "sortBy": "relevancy",
-            "apiKey": self.news_api_key
-        }
-
         try:
-            response = requests.get(self.base_url, params=params)
-            response.raise_for_status()
-            data = response.json()
+            # Inject dates into the search string to target historical context
+            enhanced_query = f"{query} news between {start_date} and {end_date}"
+            
+            # Firecrawl v2 search params - pass limit directly as a kwarg
+            response = self.firecrawl_client.search(
+                query=enhanced_query,
+                limit=3
+            )
             
             articles = []
-            for item in data.get("articles", [])[:3]: # Top 3 per dynamic query
+            
+            # Safely extract results depending on whether Firecrawl returns a V2 Pydantic SearchData or a V1 dict/list
+            results_data = []
+            if hasattr(response, "web") and response.web:
+                results_data = response.web
+            elif isinstance(response, dict):
+                results_data = response.get("data", response.get("web", []))
+            elif isinstance(response, list):
+                results_data = response
+            
+            for item in results_data:
+                # Handle Pydantic objects or standard dictionaries gracefully
+                if hasattr(item, "url"):
+                    url = item.url
+                    title = getattr(item, "title", "Unknown Title") or "Unknown Title"
+                    desc = getattr(item, "description", "") or getattr(item, "markdown", "") or ""
+                else: 
+                    url = item.get("url", "Web Search")
+                    title = item.get("title", "Unknown Title") or "Unknown Title"
+                    desc = item.get("description", "") or item.get("markdown", "") or ""
+                    
                 articles.append({
-                    "date": item.get("publishedAt", "")[:10],
-                    "source": item.get("source", {}).get("name", "Unknown"),
-                    "title": item.get("title", ""),
-                    "snippet": item.get("description", "")
+                    "date": end_date, # Fallback to end_date as Firecrawl doesn't always strictly parse pubDate
+                    "source": url,
+                    "title": title,
+                    "snippet": desc[:200] + "..."
                 })
+                
+            if not articles:
+                # If no articles found, provide a debug notification in the snippet
+                articles.append({
+                    "date": end_date,
+                    "source": "System API",
+                    "title": f"No Results Found for: '{query}'",
+                    "snippet": f"The query '{query}' did not return any historical articles between {start_date} and {end_date}."
+                })
+                
             return articles
         except Exception as e:
             print(f"Error fetching news for '{query}': {e}")
@@ -135,22 +158,24 @@ class AgenticNewsFetcher:
         
         print(f"--- Agentic Execution: Mode '{mode}' for {start_str} to {end_str} ---")
         
-        # 1. LLM dynamically generates the intelligence queries based on what the Data looks like
-        print("1. Analyzing data context and generating targeted intelligence queries...")
-        dynamic_queries = self.generate_dynamic_queries(target_date, market_context)
-        print(f"   -> LLM Queries generated: {dynamic_queries}")
+        print("1. Using fixed agricultural economic queries...")
+        dynamic_queries = self.FIXED_QUERIES
         
         # 2. Execute searches across the restricted high-quality domains
-        print("2. Fetching trusted articles from The Edge, Bloomberg, Reuters...")
+        print("2. Fetching trusted articles from event registry...")
         all_articles = []
         for q in dynamic_queries:
             articles = self.fetch_articles_for_query(start_str, end_str, q)
             all_articles.extend(articles)
             
+        print("3. Generating macroeconomic summary from news data...")
+        summary = self.summarize_news(all_articles, market_context)
+            
         return {
             "mode": mode,
             "target_date": target_date,
             "queries_used": dynamic_queries,
+            "llm_summary": summary,
             "articles": all_articles
         }
 
@@ -171,11 +196,16 @@ if __name__ == "__main__":
     fake_market_context = "Corn prices spiked by 18% over the last 3 weeks, whilst USD strengthened against MYR. Chicken prices at Farm level remained totally flat."
     
     results = agent.get_agentic_context(
-        target_date="2024-05-01", 
+        target_date="2026-02-21", 
         mode="prior", 
         market_context=fake_market_context
     )
     
     import json
     print("\n--- Final Agentic Intelligence Payload ---")
-    print(json.dumps(results, indent=2))
+    output_json = json.dumps(results, indent=2)
+    print(output_json)
+    
+    with open("temp_news_results.json", "w") as f:
+        f.write(output_json)
+    print("\nResults successfully written to temp_news_results.json")

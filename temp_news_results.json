@@ -1,0 +1,66 @@
+{
+  "mode": "prior",
+  "target_date": "2026-02-21",
+  "queries_used": [
+    "Malaysia chicken price",
+    "global soybean corn harvest",
+    "Malaysia USD MYR inflation"
+  ],
+  "llm_summary": "The macroeconomic environment in the poultry market is characterized by a strong US corn and soybean harvest, which is expected to increase global production by 5.3% in the 2025/2026 season. This is likely to lead to higher prices for chicken and other poultry products, as the increased demand for feed and other inputs will drive up costs. The global poultry market is also facing pressure from supply chain disruptions, with the war between Russia and Ukraine affecting the production of soybeans and other feed ingredients. Additionally, the US government's decision to sow more soybeans in 2026 is expected to increase global corn production, which could lead to higher prices for corn-based products, including chicken feed.",
+  "articles": [
+    {
+      "date": "2026-02-21",
+      "source": "https://www.globalproductprices.com/Malaysia/poultry_prices/",
+      "title": "Malaysia - Poultry - price, January 2026 - GlobalProductPrices.com",
+      "snippet": "The price of poultry in Malaysia is 2.75 USD, compared to an average price of 5.76 USD across all 79 countries in our database. The chicken meat prices are ......"
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://avinews.com/en/asia-chicken-leg-prices-surge-amid-uneven-markets/",
+      "title": "Chicken prices climb across Asia, driven by supply shifts",
+      "snippet": "Chicken leg prices in Asia rose sharply in December, climbing from USD 2600/ton on November 28 to USD 2890/ton by December 31...."
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://www.facebook.com/breakingnewsbelize/posts/meat-prices-surge-in-january-2026-chicken-remains-affordable/1227947602857442/",
+      "title": "Meat prices surge in January 2026, chicken remains affordable",
+      "snippet": "Chicken feed is made using soybean and wheat which has seen massive price rises due to the war between Russia and Ukraine, countries that ......"
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://www.reuters.com/world/us/us-farmers-sow-more-soybeans-2026-less-corn-usda-says-2026-02-19/",
+      "title": "US farmers to sow more soybeans in 2026, less corn, USDA says",
+      "snippet": "Assuming normal weather, the USDA forecast the 2026 U.S. corn harvest at 15.755 billion bushels and a soybean harvest of 4.450 billion bushels...."
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://www.pig333.com/latest_swine_news/usda-corn-and-soybean-projections-for-the-2025-2026-season-%E2%80%93-february_22205/",
+      "title": "USDA corn and soybean projections for the 2025/2026 season",
+      "snippet": "Global corn production for the 2025/26 season is expected to be around 1295.9 million tons (Mt), a 5.3% increase compared to 2024/25, last ......"
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://www.profarmer.com/news/report-reactions/pf-report-reaction-corn-and-soybean-production-higher-expected",
+      "title": "PF Report Reaction | Corn and soybean production higher than ...",
+      "snippet": "USDA left yield unchanged at 53.0 bu. per acre. Harvested area was increased 124,000 acres to 80.437 million acres. USDA cut its cotton crop ......"
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://v2.dosm.gov.my/uploads/release-content/file_20260219090931.pdf",
+      "title": "CONSUMER PRICE INDEX, JANUARY 2026",
+      "snippet": "Malaysia's inflation increased 1.6 per cent in January 2026 with the index points increased to 135.7 from 133.6 in the same month of the ......"
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://www.malaymail.com/news/malaysia/2026/02/19/dosm-malaysias-inflation-rises-16pc-in-january-driven-by-personal-care-and-education/209638",
+      "title": "DOSM: Malaysia's inflation rises 1.6pc in January, driven ...",
+      "snippet": "KUALA LUMPUR, Feb 19 \u2014 Malaysia's inflation increased 1.6 per cent in January 2026 with the index points rising to 135.7 from 133.6 in the same ......"
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://sg.finance.yahoo.com/news/malaysia-hold-rate-mideast-war-153818956.html",
+      "title": "Rate hike expectations build in Malaysia over next 12 months",
+      "snippet": "Malaysia's growth remains relatively robust, and a sustained energy shock combined with semiconductor price hikes could drive inflation higher, ......"
+    }
+  ]
+}
