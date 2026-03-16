@@ -110,15 +110,15 @@ with tab_market:
                 mx = dyn_ctx["metrics"]
                 cx1, cx2 = st.columns(2)
                 cx1.metric(
-                    "Global Corn Avg (USD)", 
+                    "Global Corn Avg", 
                     f"${mx.get('corn_end_usd', 0):.2f}", 
-                    delta=mx.get("corn_trend_pct", "0%"),
+                    delta=f"{mx.get('corn_trend_pct', '0%')} (was ${mx.get('corn_start_usd', 0):.2f})",
                     delta_color="inverse"
                 )
                 cx2.metric(
-                    "Local Ex-Farm Chicken (RM)", 
+                    "Local Ex-Farm Chicken", 
                     f"RM {mx.get('chicken_end_rm', 0):.2f}", 
-                    delta=mx.get("chicken_trend_pct", "0%"),
+                    delta=f"{mx.get('chicken_trend_pct', '0%')} (was RM {mx.get('chicken_start_rm', 0):.2f})",
                     delta_color="off"
                 )
             else:
@@ -129,16 +129,19 @@ with tab_market:
             st.markdown("### 📋 AI Strategic Diagnosis")
             eval_text = payload.get("xai_strategic_evaluation", "Error fetching evaluation.")
             
-            # Parse the predicted structure to render as interactive Streamlit summary cards
-            if "**Accuracy:**" in eval_text and "**Market Drivers:**" in eval_text and "**AI Blindspots:**" in eval_text:
+            # Allow rollback fallback to old Blindspots label if currently running the prior evaluation call
+            if "**Accuracy:**" in eval_text and "**Market Drivers:**" in eval_text and ("**AI Blindspots:**" in eval_text or "**Unforeseen Factors:**" in eval_text):
                 try:
                     p1 = eval_text.split("**Accuracy:**")[1]
                     acc_part = p1.split("- **Market Drivers:**")[0].strip() if "- **Market Drivers:**" in p1 else p1.split("**Market Drivers:**")[0].strip()
                     
                     p2 = eval_text.split("**Market Drivers:**")[1]
-                    drv_part = p2.split("- **AI Blindspots:**")[0].strip() if "- **AI Blindspots:**" in p2 else p2.split("**AI Blindspots:**")[0].strip()
-                    
-                    blind_part = eval_text.split("**AI Blindspots:**")[1].strip()
+                    if "**AI Blindspots:**" in eval_text:
+                        drv_part = p2.split("- **AI Blindspots:**")[0].strip() if "- **AI Blindspots:**" in p2 else p2.split("**AI Blindspots:**")[0].strip()
+                        blind_part = eval_text.split("**AI Blindspots:**")[1].strip()
+                    else:
+                        drv_part = p2.split("- **Unforeseen Factors:**")[0].strip() if "- **Unforeseen Factors:**" in p2 else p2.split("**Unforeseen Factors:**")[0].strip()
+                        blind_part = eval_text.split("**Unforeseen Factors:**")[1].strip()
                     
                     c1, c2, c3 = st.columns(3)
                     with c1:
@@ -151,7 +154,7 @@ with tab_market:
                             st.write(drv_part)
                     with c3:
                         with st.container(border=True):
-                            st.markdown("#### ⚠️ AI Blindspots")
+                            st.markdown("#### 🔍 Unforeseen Factors")
                             st.write(blind_part)
                 except Exception:
                     st.success(eval_text)

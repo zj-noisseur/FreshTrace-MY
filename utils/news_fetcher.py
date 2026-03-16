@@ -4,7 +4,8 @@ import json
 from datetime import datetime, timedelta
 from typing import List, Dict
 from pydantic import BaseModel, Field
-from openai import OpenAI
+from google import genai
+from google.genai import types
 from firecrawl import FirecrawlApp
 from dotenv import load_dotenv; load_dotenv()
 
@@ -30,13 +31,12 @@ class AgenticNewsFetcher:
     def __init__(self):
         self.firecrawl_api_key = os.getenv("FIRECRAWL_API_KEY")
         
-        # Connect to local FastFlowLM (or any local OpenAI-compatible server)
-        self.llm_client = OpenAI(
-            base_url="http://127.0.0.1:52625/v1",
-            api_key="flm",
-            timeout=30.0
-        )
-        self.llm_model = "llama3.2:1b"
+        # Connect to Gemini API using key from .env
+        api_key = os.environ.get("GEMINI_API_KEY")
+        if not api_key:
+            print("[News Fetcher Warning] GEMINI_API_KEY not found in .env")
+        self.llm_client = genai.Client(api_key=api_key)
+        self.llm_model = 'gemini-2.5-flash'
         
         if self.firecrawl_api_key and self.firecrawl_api_key != "MOCK_KEY_FOR_TESTING":
             self.firecrawl_client = FirecrawlApp(api_key=self.firecrawl_api_key)
@@ -52,10 +52,11 @@ class AgenticNewsFetcher:
             return "No relevant news found for this period to summarize."
             
         system_prompt = (
-            "You are an expert agricultural economist. I will provide a snapshot of actual "
-            "market data alongside a list of recent news headlines and snippets. "
-            "Write a single, concise paragraph (maximum 4 sentences) summarizing the macroeconomic environment "
-            "and its pressure on the poultry market."
+            "You are an expert agricultural economist. I will provide actual "
+            "market data alongside a list of recent news headlines. "
+            "Summarize the macroeconomic environment and its pressure on the poultry market. "
+            "DO NOT write a dense paragraph. Produce exactly 3 concise, easy-to-read bullet points. "
+            "Use **bold text** to highlight key drivers like prices, inflation, or currency constraints."
         )
         
         # Format the fetched articles into a readable string
@@ -66,17 +67,16 @@ class AgenticNewsFetcher:
         user_prompt = f"Market Data:\n{market_context}\n\nRecent News:\n{news_text}\n\nPlease summarize the economic pressures:"
         
         try:
-            print(f"   [LLM Debug] Asking {self.llm_model} to summarize the news...")
-            response = self.llm_client.chat.completions.create(
+            print(f"   [LLM Debug] Asking Gemini ({self.llm_model}) to summarize the news...")
+            response = self.llm_client.models.generate_content(
                 model=self.llm_model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
-                ],
-                temperature=0.3,
-                max_tokens=200
+                contents=user_prompt,
+                config=types.GenerateContentConfig(
+                    temperature=0.3,
+                    system_instruction=system_prompt,
+                )
             )
-            return response.choices[0].message.content.strip()
+            return response.text.strip()
         except Exception as e:
             print(f"   [LLM Error] Summary Generation Failed: {e}")
             return "Error generating summary due to LLM timeout."
