@@ -104,7 +104,39 @@ with tab_market:
             st.subheader("🧠 Explainable AI: Strategy & Market Signals")
             st.caption(f"**Dynamic Model Context:** {payload.get('dynamic_context_generated', '')}")
             
-            st.success("### 📋 AI Strategic Diagnosis\n\n" + payload.get("xai_strategic_evaluation", "Error fetching evaluation."))
+            st.markdown("### 📋 AI Strategic Diagnosis")
+            eval_text = payload.get("xai_strategic_evaluation", "Error fetching evaluation.")
+            
+            # Parse the predicted structure to render as interactive Streamlit summary cards
+            if "**Accuracy:**" in eval_text and "**Market Drivers:**" in eval_text and "**AI Blindspots:**" in eval_text:
+                try:
+                    p1 = eval_text.split("**Accuracy:**")[1]
+                    acc_part = p1.split("- **Market Drivers:**")[0].strip() if "- **Market Drivers:**" in p1 else p1.split("**Market Drivers:**")[0].strip()
+                    
+                    p2 = eval_text.split("**Market Drivers:**")[1]
+                    drv_part = p2.split("- **AI Blindspots:**")[0].strip() if "- **AI Blindspots:**" in p2 else p2.split("**AI Blindspots:**")[0].strip()
+                    
+                    blind_part = eval_text.split("**AI Blindspots:**")[1].strip()
+                    
+                    c1, c2, c3 = st.columns(3)
+                    with c1:
+                        with st.container(border=True):
+                            st.markdown("#### 🎯 Accuracy Metric")
+                            st.write(acc_part)
+                    with c2:
+                        with st.container(border=True):
+                            st.markdown("#### 📊 Market Drivers")
+                            st.write(drv_part)
+                    with c3:
+                        with st.container(border=True):
+                            st.markdown("#### ⚠️ AI Blindspots")
+                            st.write(blind_part)
+                except Exception:
+                    st.success(eval_text)
+            else:
+                st.success(eval_text)
+            
+            st.divider()    
             
             st.markdown("### Explicit News & Market Drivers")
             tab_n1, tab_n2 = st.tabs(["🌎 Events During Contract Window (Reality)", "🕰️ Prior Market Conditions"])
