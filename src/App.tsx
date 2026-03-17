@@ -3,23 +3,36 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import Index from "./pages/Index.tsx";
-import NotFound from "./pages/NotFound.tsx";
+import { PersonaProvider } from "@/lib/PersonaContext";
+import { AppLayout } from "@/components/AppLayout";
+import Dashboard from "./pages/Dashboard";
+import MarketInsights from "./pages/MarketInsights";
+import ContractBuilder from "./pages/ContractBuilder";
+import CooperativeMatches from "./pages/CooperativeMatches";
+import MyContracts from "./pages/MyContracts";
+import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Index />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </BrowserRouter>
+      <PersonaProvider>
+        <Toaster />
+        <Sonner />
+        <BrowserRouter>
+          <AppLayout>
+            <Routes>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/market" element={<MarketInsights />} />
+              <Route path="/contract" element={<ContractBuilder />} />
+              <Route path="/cooperative" element={<CooperativeMatches />} />
+              <Route path="/my-contracts" element={<MyContracts />} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </AppLayout>
+        </BrowserRouter>
+      </PersonaProvider>
     </TooltipProvider>
   </QueryClientProvider>
 );
