@@ -166,8 +166,8 @@ const ContractBuilder = () => {
               transition={{ type: "spring", bounce: 0.5, delay: 0.3 }}
               className="text-center py-4"
             >
-              <div className="inline-block px-8 py-3 border-4 border-red-500 rounded-storybook transform -rotate-6">
-                <p className="font-handwriting text-2xl font-bold text-red-500">KAMPUNG APPROVED ✅</p>
+              <div className="inline-block px-8 py-3 border-4 border-destructive rounded-storybook transform -rotate-6">
+                <p className="font-handwriting text-2xl font-bold text-destructive">KAMPUNG APPROVED ✅</p>
               </div>
             </motion.div>
           </div>
