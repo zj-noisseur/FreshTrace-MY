@@ -2,6 +2,7 @@ import os
 import glob
 import pandas as pd
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from autogluon.timeseries import TimeSeriesDataFrame, TimeSeriesPredictor
 from datetime import datetime, timedelta
@@ -18,6 +19,15 @@ app = FastAPI(
     title="PutraHack Poultry Forecast API",
     description="API for time-series forecasting of weekly ex-farm chicken prices using AutoGluon.",
     version="1.0.0"
+)
+
+# Configure CORS to allow requests from Lovable and other frontends
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Allow all origins for development; restrict in production
+    allow_credentials=True,
+    allow_methods=["*"],  # Allow all HTTP methods
+    allow_headers=["*"],  # Allow all headers
 )
 
 # Constants
