@@ -5,7 +5,6 @@ from datetime import datetime, timedelta
 from typing import List, Dict
 from pydantic import BaseModel, Field
 from openai import OpenAI
-from firecrawl import FirecrawlApp
 from dotenv import load_dotenv; load_dotenv()
 
 # We define the strict Pydantic model for our structured LLM output
@@ -29,6 +28,7 @@ class AgenticNewsFetcher:
 
     def __init__(self):
         self.firecrawl_api_key = os.getenv("FIRECRAWL_API_KEY")
+        self.firecrawl_client = None
         
         # Connect to local FastFlowLM (or any local OpenAI-compatible server)
         self.llm_client = OpenAI(
@@ -39,9 +39,15 @@ class AgenticNewsFetcher:
         self.llm_model = "llama3.2:1b"
         
         if self.firecrawl_api_key and self.firecrawl_api_key != "MOCK_KEY_FOR_TESTING":
-            self.firecrawl_client = FirecrawlApp(api_key=self.firecrawl_api_key)
-        else:
-            self.firecrawl_client = None
+            try:
+                # Lazy import so incompatible Firecrawl/cloudpathlib stacks do not crash module load.
+                from firecrawl import FirecrawlApp
+
+                self.firecrawl_client = FirecrawlApp(api_key=self.firecrawl_api_key)
+            except Exception as e:
+                # Keep simulation available even if Firecrawl deps are incompatible on host Python.
+                print(f"[AgenticNewsFetcher] Firecrawl disabled due to import/init error: {e}")
+                self.firecrawl_client = None
 
     def summarize_news(self, articles: List[Dict], market_context: str) -> str:
         """
