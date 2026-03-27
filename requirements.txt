@@ -1,5 +1,5 @@
 autogluon
-cloudpathlib<0.23
+cloudpathlib==0.22.0
 fastapi
 firecrawl-py
 google-genai
