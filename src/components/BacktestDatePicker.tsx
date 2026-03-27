@@ -9,7 +9,7 @@ export const BacktestDatePicker = () => {
   useEffect(() => {
     const fetchDates = async () => {
       try {
-        const API_BASE_URL = import.meta.env.VITE_API_URL || "http://x8gsg80g8o8wo8w8ssw8kgsg.143.198.88.19.sslip.io";
+        const API_BASE_URL = import.meta.env.VITE_API_URL || "https://x8gsg80g8o8wo8w8ssw8kgsg.143.198.88.19.sslip.io";
         const res = await fetch(`${API_BASE_URL}/available_dates`);
         if (res.ok) {
           const data = await res.json();

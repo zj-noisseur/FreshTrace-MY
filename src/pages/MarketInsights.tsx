@@ -5,7 +5,7 @@ import { ChickenMascot } from "@/components/KampungIllustrations";
 import { Newspaper, CloudSun, TrendingUp, Truck } from "lucide-react";
 import { usePersona } from "@/lib/PersonaContext";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://x8gsg80g8o8wo8w8ssw8kgsg.143.198.88.19.sslip.io";
+const API_BASE_URL = import.meta.env.VITE_API_URL || "https://x8gsg80g8o8wo8w8ssw8kgsg.143.198.88.19.sslip.io";
 
 const defaultPriceData = [
   { week: "W1", price: 4.05, low: 3.85, high: 4.25 },

@@ -41,7 +41,7 @@ export const PersonaProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setHasSimulated(false);
     
     try {
-      const API_BASE_URL = import.meta.env.VITE_API_URL || "http://x8gsg80g8o8wo8w8ssw8kgsg.143.198.88.19.sslip.io";
+      const API_BASE_URL = import.meta.env.VITE_API_URL || "https://x8gsg80g8o8wo8w8ssw8kgsg.143.198.88.19.sslip.io";
       const endpoint = "simulate_contract";
       const url = dateToUse ? `${API_BASE_URL}/${endpoint}?target_date=${dateToUse}` : `${API_BASE_URL}/${endpoint}`;
       
