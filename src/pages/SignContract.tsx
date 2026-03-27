@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { usePersona } from "@/lib/PersonaContext";
 import { useToast } from "@/components/ui/use-toast";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://x8gsg80g8o8wo8w8ssw8kgsg.143.198.88.19.sslip.io";
 
 const SignContract = () => {
   const { id } = useParams<{ id: string }>();
