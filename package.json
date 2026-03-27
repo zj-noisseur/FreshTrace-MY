@@ -1,9 +1,0 @@
-{
-  "dependencies": {
-    "mapbox-gl": "^3.20.0",
-    "react-map-gl": "^8.1.0"
-  },
-  "devDependencies": {
-    "@types/mapbox-gl": "^3.4.1"
-  }
-}
