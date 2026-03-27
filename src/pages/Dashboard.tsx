@@ -1,14 +1,90 @@
 import { motion } from "framer-motion";
+import { useEffect, useState } from "react";
 import { Lock, Shield, DollarSign, CalendarDays } from "lucide-react";
 import { usePersona } from "@/lib/PersonaContext";
 import { MetricCard } from "@/components/MetricCard";
 import { ChickenMascot, KampungHouse, CoconutTree, PaddyField } from "@/components/KampungIllustrations";
 
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+
+interface DashboardSummary {
+  market: {
+    locked_price: number;
+    safe_range_low: number;
+    safe_range_high: number;
+    expected_revenue: number;
+    next_lock_days: number;
+  };
+  contracts: {
+    total: number;
+    active: number;
+    draft: number;
+    executed: number;
+  };
+  cooperative: {
+    friends_nearby: number;
+  };
+}
+
 const Dashboard = () => {
-  const { activePersona } = usePersona();
+  const { activePersona, targetDate } = usePersona();
   const isFarmer = activePersona.role === "farmer";
   const size = isFarmer ? activePersona.flockSize : activePersona.weeklyCapacity;
-  const revenue = ((size || 10000) * 4.2).toLocaleString("en-MY", { style: "currency", currency: "MYR" });
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const fetchSummary = async () => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams({
+          persona_name: activePersona.name,
+          role: activePersona.role,
+          district: activePersona.district,
+          capacity_kg: String(size || 0),
+        });
+
+        if (targetDate) {
+          params.set("target_date", targetDate);
+        }
+
+        const res = await fetch(`${API_BASE_URL}/api/dashboard/summary?${params.toString()}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!isCancelled) {
+          setSummary(data);
+        }
+      } catch (error) {
+        console.error("Failed to load dashboard summary", error);
+        if (!isCancelled) {
+          setSummary(null);
+        }
+      } finally {
+        if (!isCancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    fetchSummary();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [activePersona, size, targetDate]);
+
+  const lockedPrice = summary ? `RM ${summary.market.locked_price.toFixed(2)}/kg` : "RM --/kg";
+  const safeRange = summary
+    ? `RM ${summary.market.safe_range_low.toFixed(2)}-${summary.market.safe_range_high.toFixed(2)}`
+    : "RM --.-- to --.--";
+  const revenue = summary
+    ? summary.market.expected_revenue.toLocaleString("en-MY", { style: "currency", currency: "MYR" })
+    : ((size || 0) * 4.2).toLocaleString("en-MY", { style: "currency", currency: "MYR" });
+  const nextLockDay = summary ? `${summary.market.next_lock_days} Days` : "-- Days";
+  const friendsNearby = summary?.cooperative.friends_nearby ?? 0;
+  const activeContracts = summary?.contracts.active ?? 0;
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
@@ -53,11 +129,15 @@ const Dashboard = () => {
 
       {/* Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <MetricCard title="My Locked Price" value="RM 4.20/kg" icon={Lock} colorClass="bg-primary/20" delay={0.1} />
-        <MetricCard title="Safe Range" value="RM 3.80–4.60" icon={Shield} colorClass="bg-secondary" delay={0.2} />
+        <MetricCard title="My Locked Price" value={lockedPrice} icon={Lock} colorClass="bg-primary/20" delay={0.1} />
+        <MetricCard title="Safe Range" value={safeRange} icon={Shield} colorClass="bg-secondary" delay={0.2} />
         <MetricCard title="Expected Revenue" value={revenue} icon={DollarSign} colorClass="bg-accent" delay={0.3} />
-        <MetricCard title="Next Lock Day" value="3 Days" icon={CalendarDays} colorClass="bg-muted" delay={0.4} />
+        <MetricCard title="Next Lock Day" value={nextLockDay} icon={CalendarDays} colorClass="bg-muted" delay={0.4} />
       </div>
+
+      {loading && (
+        <div className="text-sm text-muted-foreground">Refreshing live dashboard metrics...</div>
+      )}
 
       {/* Quick summary */}
       <motion.div
@@ -79,14 +159,14 @@ const Dashboard = () => {
             <span className="text-3xl">🤝</span>
             <div>
               <p className="font-handwriting text-lg">Cooperative Friends</p>
-              <p className="font-bold text-xl">5 farmers nearby</p>
+              <p className="font-bold text-xl">{friendsNearby} farmers nearby</p>
             </div>
           </div>
           <div className="flex items-center gap-3 p-4 rounded-storybook bg-primary/10 border-2 border-foreground/20">
             <span className="text-3xl">📋</span>
             <div>
               <p className="font-handwriting text-lg">Active Contracts</p>
-              <p className="font-bold text-xl">2 contracts</p>
+              <p className="font-bold text-xl">{activeContracts} contracts</p>
             </div>
           </div>
         </div>

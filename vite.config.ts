@@ -5,6 +5,8 @@ import { componentTagger } from "lovable-tagger";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
+  envDir: '../',
+  envPrefix: ['VITE_', 'MAPBOX_API_KEY'],
   server: {
     host: "::",
     port: 8080,
