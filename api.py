@@ -36,11 +36,33 @@ except Exception as e:
 
 @app.get("/")
 def read_root():
-    return {"message": "Welcome to PutraHack API. Visit /docs for the Swagger UI.", "endpoints": ["/health", "/forecast"]}
+    return {"message": "Welcome to PutraHack API. Visit /docs for the Swagger UI.", "endpoints": ["/health", "/available_dates", "/forecast"]}
 
 @app.get("/health")
 def health_check():
     return {"status": "ok", "model_loaded": predictor is not None}
+
+@app.get("/available_dates")
+def get_available_dates():
+    """
+    Returns a list of available dates for backtesting, ensuring there is an 8-week runway.
+    """
+    if not os.path.exists(DATA_FILE):
+        raise HTTPException(status_code=404, detail="Data file not found.")
+    
+    df = pd.read_csv(DATA_FILE)
+    df['date'] = pd.to_datetime(df['date'])
+    unique_dates = df['date'].sort_values().unique()
+    
+    # We require an 8-week runway, so we drop the last 8 dates
+    if len(unique_dates) > FORECAST_HORIZON:
+        valid_dates = unique_dates[:-FORECAST_HORIZON]
+    else:
+        valid_dates = []
+    
+    return {
+        "dates": [pd.to_datetime(d).strftime('%Y-%m-%d') for d in valid_dates]
+    }
 
 @app.get("/forecast")
 def generate_forecast():
