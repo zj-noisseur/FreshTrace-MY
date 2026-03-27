@@ -58,7 +58,7 @@ with tab_market:
             st.session_state.flock_size = input_flock_size
             st.session_state.target_date_str = selected_date.strftime('%Y-%m-%d')
             
-            with st.spinner("Processing Agentic FastFlowLM Backtest & Time Series Forecasting..."):
+            with st.spinner("Processing Agentic Gemini Backtest & Time Series Forecasting..."):
                 try:
                     response = requests.get(f"{API_URL}?target_date={st.session_state.target_date_str}")
                     if response.status_code == 200:

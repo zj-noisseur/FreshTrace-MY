@@ -4,8 +4,7 @@ import json
 from datetime import datetime, timedelta
 from typing import List, Dict
 from pydantic import BaseModel, Field
-from openai import OpenAI
-from firecrawl import FirecrawlApp
+from utils.cloud_ready.gemini_client import GeminiClient
 from dotenv import load_dotenv; load_dotenv()
 
 # We define the strict Pydantic model for our structured LLM output
@@ -29,19 +28,22 @@ class AgenticNewsFetcher:
 
     def __init__(self):
         self.firecrawl_api_key = os.getenv("FIRECRAWL_API_KEY")
-        
-        # Connect to local FastFlowLM (or any local OpenAI-compatible server)
-        self.llm_client = OpenAI(
-            base_url="http://127.0.0.1:52625/v1",
-            api_key="flm",
-            timeout=30.0
-        )
-        self.llm_model = "llama3.2:1b"
+        self.firecrawl_client = None
+
+        # Standardize all LLM inference on Gemini 2.5 Flash.
+        self.gemini = GeminiClient(model_name="gemini-2.5-flash")
+        self.llm_model = "gemini-2.5-flash"
         
         if self.firecrawl_api_key and self.firecrawl_api_key != "MOCK_KEY_FOR_TESTING":
-            self.firecrawl_client = FirecrawlApp(api_key=self.firecrawl_api_key)
-        else:
-            self.firecrawl_client = None
+            try:
+                # Lazy import so incompatible Firecrawl/cloudpathlib stacks do not crash module load.
+                from firecrawl import FirecrawlApp
+
+                self.firecrawl_client = FirecrawlApp(api_key=self.firecrawl_api_key)
+            except Exception as e:
+                # Keep simulation available even if Firecrawl deps are incompatible on host Python.
+                print(f"[AgenticNewsFetcher] Firecrawl disabled due to import/init error: {e}")
+                self.firecrawl_client = None
 
     def summarize_news(self, articles: List[Dict], market_context: str) -> str:
         """
@@ -67,19 +69,16 @@ class AgenticNewsFetcher:
         
         try:
             print(f"   [LLM Debug] Asking {self.llm_model} to summarize the news...")
-            response = self.llm_client.chat.completions.create(
-                model=self.llm_model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
-                ],
+            prompt = f"{system_prompt}\n\n{user_prompt}"
+            summary = self.gemini.generate(
+                prompt,
                 temperature=0.3,
-                max_tokens=200
+                max_output_tokens=220,
             )
-            return response.choices[0].message.content.strip()
+            return summary or "Error generating summary due to empty LLM response."
         except Exception as e:
             print(f"   [LLM Error] Summary Generation Failed: {e}")
-            return "Error generating summary due to LLM timeout."
+            return "Error generating summary due to LLM error."
 
     def fetch_articles_for_query(self, start_date: str, end_date: str, query: str) -> List[Dict]:
         """ Executes web search via Firecrawl. """
@@ -113,13 +112,22 @@ class AgenticNewsFetcher:
                     url = item.url
                     title = getattr(item, "title", "Unknown Title") or "Unknown Title"
                     desc = getattr(item, "description", "") or getattr(item, "markdown", "") or ""
+                    raw_date = (
+                        getattr(item, "publishedDate", None)
+                        or getattr(item, "published_date", None)
+                        or getattr(item, "date", None)
+                    )
                 else: 
                     url = item.get("url", "Web Search")
                     title = item.get("title", "Unknown Title") or "Unknown Title"
                     desc = item.get("description", "") or item.get("markdown", "") or ""
+                    raw_date = item.get("publishedDate") or item.get("published_date") or item.get("date")
+
+                normalized_date = self._normalize_date(raw_date) or end_date
                     
                 articles.append({
-                    "date": end_date, # Fallback to end_date as Firecrawl doesn't always strictly parse pubDate
+                    # Fallback to end_date when provider does not include publication date.
+                    "date": normalized_date,
                     "source": url,
                     "title": title,
                     "snippet": desc[:200] + "..."
@@ -138,6 +146,37 @@ class AgenticNewsFetcher:
         except Exception as e:
             print(f"Error fetching news for '{query}': {e}")
             return []
+
+    def _normalize_date(self, raw_date) -> str | None:
+        """Best-effort normalization to YYYY-MM-DD."""
+        if not raw_date:
+            return None
+
+        text = str(raw_date).strip()
+        if not text:
+            return None
+
+        # Most providers return ISO-like timestamps, so slicing is enough.
+        if len(text) >= 10:
+            candidate = text[:10]
+            try:
+                datetime.strptime(candidate, "%Y-%m-%d")
+                return candidate
+            except Exception:
+                return None
+        return None
+
+    def _filter_articles_window(self, articles: List[Dict], start_dt: datetime, end_dt: datetime) -> List[Dict]:
+        """Keep only articles whose normalized date is within [start_dt, end_dt]."""
+        filtered: List[Dict] = []
+        for article in articles:
+            d = self._normalize_date(article.get("date"))
+            if not d:
+                continue
+            adt = datetime.strptime(d, "%Y-%m-%d")
+            if start_dt <= adt <= end_dt:
+                filtered.append(article)
+        return filtered
 
     def get_agentic_context(self, target_date: str, mode: str, market_context: str) -> Dict:
         """
@@ -182,12 +221,32 @@ class AgenticNewsFetcher:
                     all_articles.extend(articles)
 
         print("3. Generating macroeconomic summary from news data...")
+        if mode == "prior":
+            window_start = target_dt - timedelta(weeks=4)
+            window_end = target_dt
+        else:
+            # Strict backtesting reality window: only keep up to +8 weeks after target date.
+            window_start = target_dt
+            window_end = target_dt + timedelta(weeks=8)
+
+        pre_filter_count = len(all_articles)
+        all_articles = self._filter_articles_window(all_articles, window_start, window_end)
+        post_filter_count = len(all_articles)
+        print(
+            f"3. Date-window filter applied [{window_start.strftime('%Y-%m-%d')}..{window_end.strftime('%Y-%m-%d')}]: "
+            f"{pre_filter_count} -> {post_filter_count} articles"
+        )
+
         summary = self.summarize_news(all_articles, market_context)
 
         return {
             "mode": mode,
             "target_date": target_date,
             "queries_used": dynamic_queries,
+            "window_start": window_start.strftime('%Y-%m-%d'),
+            "window_end": window_end.strftime('%Y-%m-%d'),
+            "articles_before_filter": pre_filter_count,
+            "articles_after_filter": post_filter_count,
             "llm_summary": summary,
             "articles": all_articles
         }
