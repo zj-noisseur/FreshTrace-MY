@@ -251,8 +251,8 @@ print("""
   - Data files should be present for /forecast and /simulate_contract endpoints
   
 🚀 Next Steps:
-  1. Run: python -m uvicorn api:app --host 0.0.0.0 --port 8000
-  2. Visit: http://localhost:8000/docs (interactive API docs)
+  1. Run: python -m uvicorn api:app --host 0.0.0.0 --port 3000
+  2. Visit: http://localhost:3000/docs (interactive API docs)
   3. Test endpoints:
      - GET /health → Check API status
      - GET /forecast → Generate 8-week forecast

@@ -61,10 +61,10 @@ pip install -r requirements.txt
 python api.py
 
 # Or with uvicorn (recommended)
-uvicorn api:app --reload --port 8000
+uvicorn api:app --reload --port 3000
 ```
 
-The API will be available at `http://localhost:8000`
+The API will be available at `http://localhost:3000`
 
 ---
 
@@ -184,8 +184,8 @@ python utils/master_etl.py
 
 ### API Documentation
 Once API is running:
-- **Interactive Docs**: http://localhost:8000/docs
-- **ReDoc**: http://localhost:8000/redoc
+- **Interactive Docs**: http://localhost:3000/docs
+- **ReDoc**: http://localhost:3000/redoc
 
 ---
 
@@ -195,8 +195,8 @@ The `backend` branch is configured for Coolify deployment:
 
 1. **Environment Setup** - Use `.env` or set vars in Coolify dashboard
 2. **Dependencies** - `pip install -r requirements.txt`
-3. **Start Command** - `uvicorn api:app --host 0.0.0.0 --port 8000`
-4. **Port** - Expose port 8000
+3. **Start Command** - `uvicorn api:app --host 0.0.0.0 --port 3000`
+4. **Port** - Expose port 3000
 
 **Coolify Deployment Checklist:**
 - ✅ Clone `backend` branch

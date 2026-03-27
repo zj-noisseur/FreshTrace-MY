@@ -176,8 +176,8 @@ All necessary ML models and datasets are present and accessible.
 - [ ] Clone `backend` branch
 - [ ] Install dependencies: `pip install -r requirements.txt`
 - [ ] Set environment variables in Coolify dashboard
-- [ ] Configure startup command: `uvicorn api:app --host 0.0.0.0 --port 8000`
-- [ ] Expose port 8000
+- [ ] Configure startup command: `uvicorn api:app --host 0.0.0.0 --port 3000`
+- [ ] Expose port 3000
 - [ ] Test `/health` endpoint
 - [ ] Test `/forecast` endpoint (if AutoGluon available)
 
