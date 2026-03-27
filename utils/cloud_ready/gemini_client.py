@@ -12,7 +12,7 @@ except Exception:
     google_generativeai = None
 
 
-DEFAULT_MODEL = "gemini-1.5-flash"
+DEFAULT_MODEL = "gemini-2.5-flash"
 
 
 class GeminiClient:

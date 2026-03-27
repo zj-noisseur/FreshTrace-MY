@@ -1,5 +1,4 @@
-import os
-from openai import OpenAI
+from utils.cloud_ready.gemini_client import GeminiClient
 
 class XaiEvaluator:
     """
@@ -10,13 +9,8 @@ class XaiEvaluator:
     """
 
     def __init__(self):
-        # Connect to local FastFlowLM NPU Open-AI compatible server
-        self.llm_client = OpenAI(
-            base_url="http://127.0.0.1:52625/v1",
-            api_key="flm",
-            timeout=30.0
-        )
-        self.llm_model = "llama3.2:1b"
+        self.gemini = GeminiClient(model_name="gemini-2.5-flash")
+        self.llm_model = "gemini-2.5-flash"
 
     def evaluate_contract(self, target_date: str, prior_news_summary: str, reality_news_summary: str, model_forecast: list, ground_truth: list) -> str:
         """
@@ -58,19 +52,16 @@ class XaiEvaluator:
         
         try:
             print(f"   [XAI Debug] Asking {self.llm_model} to evaluate the prediction vs reality...")
-            response = self.llm_client.chat.completions.create(
-                model=self.llm_model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
-                ],
+            prompt = f"{system_prompt}\n\n{user_prompt}"
+            response = self.gemini.generate(
+                prompt,
                 temperature=0.3,
-                max_tokens=250
+                max_output_tokens=260,
             )
-            return response.choices[0].message.content.strip()
+            return response or "Error generating XAI evaluation due to empty LLM response."
         except Exception as e:
             print(f"   [XAI Error] Evaluation Generation Failed: {e}")
-            return "Error generating XAI evaluation due to LLM timeout."
+            return "Error generating XAI evaluation due to LLM error."
 
 if __name__ == "__main__":
     # Test script for the XAI Evaluator

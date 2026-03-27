@@ -4,7 +4,7 @@ import json
 from datetime import datetime, timedelta
 from typing import List, Dict
 from pydantic import BaseModel, Field
-from openai import OpenAI
+from utils.cloud_ready.gemini_client import GeminiClient
 from dotenv import load_dotenv; load_dotenv()
 
 # We define the strict Pydantic model for our structured LLM output
@@ -29,14 +29,10 @@ class AgenticNewsFetcher:
     def __init__(self):
         self.firecrawl_api_key = os.getenv("FIRECRAWL_API_KEY")
         self.firecrawl_client = None
-        
-        # Connect to local FastFlowLM (or any local OpenAI-compatible server)
-        self.llm_client = OpenAI(
-            base_url="http://127.0.0.1:52625/v1",
-            api_key="flm",
-            timeout=30.0
-        )
-        self.llm_model = "llama3.2:1b"
+
+        # Standardize all LLM inference on Gemini 2.5 Flash.
+        self.gemini = GeminiClient(model_name="gemini-2.5-flash")
+        self.llm_model = "gemini-2.5-flash"
         
         if self.firecrawl_api_key and self.firecrawl_api_key != "MOCK_KEY_FOR_TESTING":
             try:
@@ -73,19 +69,16 @@ class AgenticNewsFetcher:
         
         try:
             print(f"   [LLM Debug] Asking {self.llm_model} to summarize the news...")
-            response = self.llm_client.chat.completions.create(
-                model=self.llm_model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
-                ],
+            prompt = f"{system_prompt}\n\n{user_prompt}"
+            summary = self.gemini.generate(
+                prompt,
                 temperature=0.3,
-                max_tokens=200
+                max_output_tokens=220,
             )
-            return response.choices[0].message.content.strip()
+            return summary or "Error generating summary due to empty LLM response."
         except Exception as e:
             print(f"   [LLM Error] Summary Generation Failed: {e}")
-            return "Error generating summary due to LLM timeout."
+            return "Error generating summary due to LLM error."
 
     def fetch_articles_for_query(self, start_date: str, end_date: str, query: str) -> List[Dict]:
         """ Executes web search via Firecrawl. """
