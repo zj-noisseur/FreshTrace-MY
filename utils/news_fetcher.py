@@ -146,31 +146,44 @@ class AgenticNewsFetcher:
         """
         target_dt = datetime.strptime(target_date, "%Y-%m-%d")
         
-        if mode == "prior":
-            start_dt = target_dt - timedelta(weeks=4)
-            end_dt = target_dt
-        elif mode == "reality":
-            start_dt = target_dt
-            end_dt = target_dt + timedelta(weeks=8)
-            
-        start_str = start_dt.strftime("%Y-%m-%d")
-        end_str = end_dt.strftime("%Y-%m-%d")
-        
-        print(f"--- Agentic Execution: Mode '{mode}' for {start_str} to {end_str} ---")
-        
         print("1. Using fixed agricultural economic queries...")
         dynamic_queries = self.FIXED_QUERIES
-        
+
         # 2. Execute searches across the restricted high-quality domains
         print("2. Fetching trusted articles from event registry...")
         all_articles = []
-        for q in dynamic_queries:
-            articles = self.fetch_articles_for_query(start_str, end_str, q)
-            all_articles.extend(articles)
+
+        if mode == "prior":
+            start_dt = target_dt - timedelta(weeks=4)
+            end_dt = target_dt
+            start_str = start_dt.strftime("%Y-%m-%d")
+            end_str = end_dt.strftime("%Y-%m-%d")
+            print(f"--- Agentic Execution: Mode '{mode}' for {start_str} to {end_str} ---")
+            for q in dynamic_queries:
+                articles = self.fetch_articles_for_query(start_str, end_str, q)
+                all_articles.extend(articles)
+        
+        elif mode == "reality":
+            print(f"--- Agentic Execution: Mode '{mode}' (Time-Chunking 8 Weeks) ---")
+            # Chunking timeline to ensure we get early, middle, and late indicators, rather than just week 8 events
+            chunk_configs = [
+                ("Early Indicators", target_dt, target_dt + timedelta(weeks=3)),
+                ("Developing Shocks", target_dt + timedelta(weeks=3), target_dt + timedelta(weeks=6)),
+                ("Market Realization", target_dt + timedelta(weeks=6), target_dt + timedelta(weeks=8))
+            ]
             
+            for chunk_name, chunk_start, chunk_end in chunk_configs:
+                s_str = chunk_start.strftime("%Y-%m-%d")
+                e_str = chunk_end.strftime("%Y-%m-%d")
+                print(f"   -> [Reality Chunk: {chunk_name}] {s_str} to {e_str}")
+                for q in dynamic_queries:
+                    # Execute search strictly within this time slice
+                    articles = self.fetch_articles_for_query(s_str, e_str, q)
+                    all_articles.extend(articles)
+
         print("3. Generating macroeconomic summary from news data...")
         summary = self.summarize_news(all_articles, market_context)
-            
+
         return {
             "mode": mode,
             "target_date": target_date,

@@ -18,7 +18,7 @@ class XaiEvaluator:
         if not api_key:
             print("[XAI Warning] GEMINI_API_KEY not found in .env")
         genai.configure(api_key=api_key)
-        self.llm_model = genai.GenerativeModel('gemini-1.5-flash')
+        self.llm_model = genai.GenerativeModel('gemini-2.5-flash')
 
     def evaluate_contract(self, target_date: str, prior_news_summary: str, reality_news_summary: str, model_forecast: list, ground_truth: list) -> str:
         """

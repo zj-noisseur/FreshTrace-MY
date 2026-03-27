@@ -5,7 +5,7 @@ This folder contains cloud-focused LLM modules and does not modify the existing 
 ## Environment Variables
 
 - `GEMINI_API_KEY` (required)
-- `GEMINI_MODEL` (optional, default: `gemini-1.5-flash`)
+- `GEMINI_MODEL` (optional, default: `gemini-2.5-flash`)
 - `FIRECRAWL_API_KEY` (required for live news search)
 
 ## Modules
