@@ -1,5 +1,4 @@
-import os
-import google.generativeai as genai
+from utils.cloud_ready.gemini_client import GeminiClient
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -13,12 +12,7 @@ class XaiEvaluator:
     """
 
     def __init__(self):
-        # Connect to Gemini API using key from .env
-        api_key = os.environ.get("GEMINI_API_KEY")
-        if not api_key:
-            print("[XAI Warning] GEMINI_API_KEY not found in .env")
-        genai.configure(api_key=api_key)
-        self.llm_model = genai.GenerativeModel('gemini-1.5-flash')
+        self.gemini = GeminiClient(model_name="gemini-2.5-flash")
 
     def evaluate_contract(self, target_date: str, prior_news_summary: str, reality_news_summary: str, model_forecast: list, ground_truth: list) -> str:
         """
@@ -61,14 +55,12 @@ class XaiEvaluator:
         try:
             print(f"   [XAI Debug] Asking Gemini to evaluate the prediction vs reality...")
             prompt = f"{system_prompt}\n\n{user_prompt}"
-            response = self.llm_model.generate_content(
+            response = self.gemini.generate(
                 prompt,
-                generation_config=genai.types.GenerationConfig(
-                    temperature=0.3,
-                    max_output_tokens=250,
-                )
+                temperature=0.3,
+                max_output_tokens=260,
             )
-            return response.text.strip()
+            return response or "Error generating XAI evaluation due to empty LLM response."
         except Exception as e:
             print(f"   [XAI Error] Evaluation Generation Failed: {e}")
             return "Error generating XAI evaluation due to LLM error."

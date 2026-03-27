@@ -100,8 +100,9 @@ try:
     print(f"  - Callable: {callable(summarize_news_blurb)}")
     
     # Test with mock data
-    test_blurb = "Chicken prices in Malaysia rose by 5% due to increased feed costs."
-    result = summarize_news_blurb(test_blurb)
+    test_title = "Malaysia chicken prices rise on feed pressure"
+    test_content = "Chicken prices in Malaysia rose by 5% due to increased feed costs."
+    result = summarize_news_blurb(test_title, test_content)
     print(f"  - Test call successful: {type(result)}")
     print(f"  - Result preview: {result[:50]}..." if len(result) > 50 else f"  - Result: {result}")
     print("\n✅ News summarizer is functional")
@@ -126,21 +127,24 @@ except Exception as e:
 
 print()
 
-# Test 6: Google Generative AI (Gemini) Connection
-print("TEST 6: Google Generative AI (Gemini) Connection")
+# Test 6: Google GenAI (Gemini) Connection
+print("TEST 6: Google GenAI (Gemini) Connection")
 print("-" * 80)
 try:
-    import google.generativeai as genai
+    from google import genai
     api_key = os.getenv('GEMINI_API_KEY')
     if api_key:
-        genai.configure(api_key=api_key)
-        print("  ✓ Gemini API configured")
+        client = genai.Client(api_key=api_key)
+        print("  ✓ Gemini GenAI client configured")
         
         # Test with a simple model call
-        model = genai.GenerativeModel('gemini-pro')
-        test_response = model.generate_content("Say 'hello' in one word")
+        test_response = client.models.generate_content(
+            model='gemini-2.5-flash',
+            contents="Say 'hello' in one word"
+        )
+        test_text = getattr(test_response, 'text', '') or ''
         print(f"  ✓ Gemini model callable")
-        print(f"  - Response: {test_response.text[:50]}..." if len(test_response.text) > 50 else f"  - Response: {test_response.text}")
+        print(f"  - Response: {test_text[:50]}..." if len(test_text) > 50 else f"  - Response: {test_text}")
         print("\n✅ Gemini API connection successful")
     else:
         print("  ✗ GEMINI_API_KEY not found in environment")
@@ -156,7 +160,7 @@ print("-" * 80)
 try:
     print("  Checking required packages:")
     packages = [
-        ('google.generativeai', 'Google Generative AI'),
+        ('google.genai', 'Google GenAI SDK'),
         ('firecrawl', 'Firecrawl'),
         ('requests', 'Requests'),
         ('pandas', 'Pandas'),

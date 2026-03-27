@@ -2,7 +2,7 @@ autogluon
 cloudpathlib<0.23
 fastapi
 firecrawl-py
-google-generativeai
+google-genai
 h3
 openai
 pandas
