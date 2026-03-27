@@ -10,6 +10,7 @@ import MarketInsights from "./pages/MarketInsights";
 import ContractBuilder from "./pages/ContractBuilder";
 import CooperativeMatches from "./pages/CooperativeMatches";
 import MyContracts from "./pages/MyContracts";
+import SignContract from "./pages/SignContract";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -26,6 +27,7 @@ const App = () => (
               <Route path="/" element={<Dashboard />} />
               <Route path="/market" element={<MarketInsights />} />
               <Route path="/contract" element={<ContractBuilder />} />
+              <Route path="/sign-contract/:id" element={<SignContract />} />
               <Route path="/cooperative" element={<CooperativeMatches />} />
               <Route path="/my-contracts" element={<MyContracts />} />
               <Route path="*" element={<NotFound />} />
