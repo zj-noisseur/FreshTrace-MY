@@ -1,0 +1,17 @@
+autogluon
+fastapi
+firecrawl-py
+google-generativeai
+h3
+openai
+pandas
+pdfplumber
+plotly
+pydantic
+pydeck
+python-dotenv
+reportlab
+requests
+streamlit
+uvicorn
+yfinance
