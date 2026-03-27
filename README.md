@@ -1,4 +1,4 @@
-# FreshTrace MY
+# AgriChain
 
 Safeguarding the nation's essential food supply chain with traceability and transparency.
 
@@ -17,8 +17,8 @@ A cloud-ready backend system powered by Google Gemini LLM, designed for Coolify 
 
 ```bash
 # Clone repository
-git clone https://github.com/zj-noisseur/FreshTrace-MY.git
-cd FreshTrace-MY
+git clone https://github.com/zj-noisseur/AgriChain.git
+cd AgriChain
 
 # Switch to backend branch (Coolify-ready)
 git switch backend
@@ -209,7 +209,7 @@ The `backend` branch is configured for Coolify deployment:
 
 ## 📝 License & Attribution
 
-FreshTrace MY - Food Supply Chain Transparency Initiative
+AgriChain - Food Supply Chain Transparency Initiative
 
 ---
 
