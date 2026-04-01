@@ -1,6 +1,7 @@
 import os
 import requests
 import json
+import re
 from datetime import datetime, timedelta
 from typing import List, Dict
 from pydantic import BaseModel, Field
@@ -56,8 +57,8 @@ class AgenticNewsFetcher:
         system_prompt = (
             "You are an expert agricultural economist. I will provide a snapshot of actual "
             "market data alongside a list of recent news headlines and snippets. "
-            "Write a single, concise paragraph (maximum 4 sentences) summarizing the macroeconomic environment "
-            "and its pressure on the poultry market."
+            "Write a concise paragraph summarizing the macroeconomic environment and its pressure on the poultry market. "
+            "Keep it focused and under ~90 words, and end with a complete sentence."
         )
         
         # Format the fetched articles into a readable string
@@ -73,7 +74,7 @@ class AgenticNewsFetcher:
             summary = self.gemini.generate(
                 prompt,
                 temperature=0.3,
-                max_output_tokens=220,
+                max_output_tokens=2048,
             )
             return summary or "Error generating summary due to empty LLM response."
         except Exception as e:
@@ -130,7 +131,8 @@ class AgenticNewsFetcher:
                     "date": normalized_date,
                     "source": url,
                     "title": title,
-                    "snippet": desc[:200] + "..."
+                    "title_summary": self._summarize_title(title),
+                    "snippet": desc,
                 })
                 
             if not articles:
@@ -146,6 +148,15 @@ class AgenticNewsFetcher:
         except Exception as e:
             print(f"Error fetching news for '{query}': {e}")
             return []
+
+    def _summarize_title(self, title: str) -> str:
+        if not title:
+            return ""
+        cleaned = re.sub(r"^\[[^\]]+\]\s*", "", title).strip()
+        if " - " in cleaned:
+            cleaned = cleaned.split(" - ", 1)[0].strip()
+        return cleaned or title
+
 
     def _normalize_date(self, raw_date) -> str | None:
         """Best-effort normalization to YYYY-MM-DD."""
