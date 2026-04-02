@@ -66,11 +66,11 @@ CONTRACT_SEED_BLOCKS = [
         "desired_price": 4.20,
         "pickup_weeks": ["Week 42", "Week 43"],
         "status": "funding",
-        "creator": "Leelim Poultry",
+        "creator": "Leelim Poultry Enterprise",
         "terms": "Delivery to Ipoh collection point weekly.",
         "pledges": [
-            {"farmer_name": "Ahmad Poultry", "amount": 15000, "pref_date": "Week 42"},
-            {"farmer_name": "Hassan Enterprise", "amount": 20000, "pref_date": "Week 43"},
+            {"farmer_name": "Leelim Poultry Enterprise", "amount": 15000, "pref_date": "Week 42"},
+            {"farmer_name": "T&H Hightech Close House", "amount": 20000, "pref_date": "Week 43"},
         ],
         "bids": [],
         "markers": [{"lng": 100.46, "lat": 5.01}, {"lng": 100.69, "lat": 5.22}],
@@ -87,11 +87,11 @@ CONTRACT_SEED_BLOCKS = [
         "terms": "Delivery direct to processing plant.",
         "pledges": [
             {"farmer_name": "DLH Farm Sdn. Bhd", "amount": 60000, "pref_date": "Week 44"},
-            {"farmer_name": "Wong Chicken", "amount": 40000, "pref_date": "Week 44"},
+            {"farmer_name": "Ng Kean Lee", "amount": 40000, "pref_date": "Week 44"},
         ],
         "bids": [
-            {"middleman_name": "Southern Perak Collector", "bid_price": 4.35, "status": "pending"},
-            {"middleman_name": "Ipoh Premium Poultry", "bid_price": 4.40, "status": "pending"},
+            {"middleman_name": "Best Broiler Traders Enterprise", "bid_price": 4.35, "status": "pending"},
+            {"middleman_name": "Rahman Broiler Collection", "bid_price": 4.40, "status": "pending"},
         ],
         "markers": [{"lng": 100.66, "lat": 4.29}, {"lng": 100.69, "lat": 4.21}],
     },
@@ -103,18 +103,33 @@ CONTRACT_SEED_BLOCKS = [
         "desired_price": 4.40,
         "pickup_weeks": ["Week 45"],
         "status": "pending_signature",
-        "creator": "Amanah Poultry",
+        "creator": "Ng Kean Lee",
         "terms": "Standard Grade A Only, Farm-Gate Pickup",
         "pledges": [
-            {"farmer_name": "Amanah Poultry", "amount": 20000, "pref_date": "Week 45"},
-            {"farmer_name": "Bakti Farms", "amount": 20000, "pref_date": "Week 45"},
+            {"farmer_name": "Ng Kean Lee", "amount": 20000, "pref_date": "Week 45"},
+            {"farmer_name": "T&H Hightech Close House", "amount": 20000, "pref_date": "Week 45"},
         ],
         "bids": [
-            {"middleman_name": "Klang Valley Distributors", "bid_price": 4.55, "status": "won"},
-            {"middleman_name": "Southern Perak Collector", "bid_price": 4.45, "status": "lost"},
+            {"middleman_name": "Perak Independent Broiler Link Enterprise", "bid_price": 4.55, "status": "won"},
+            {"middleman_name": "Heng Lim Trading", "bid_price": 4.45, "status": "lost"},
         ],
         "markers": [{"lng": 101.02, "lat": 4.00}, {"lng": 100.95, "lat": 3.98}],
     },
+]
+
+PERSONA_SEEDS = [
+    {"name": "Leelim Poultry Enterprise", "role": "farmer", "district": "Kerian"},
+    {"name": "Ng Kean Lee", "role": "farmer", "district": "Larut Dan Matang"},
+    {"name": "DLH Farm Sdn. Bhd", "role": "farmer", "district": "Manjung"},
+    {"name": "T&H Hightech Close House", "role": "farmer", "district": "Kerian"},
+    {"name": "Rahman Broiler Collection", "role": "middleman", "district": "Kinta"},
+    {"name": "Wong Ah Chai Poultry Trading", "role": "middleman", "district": "Kuala Kangsar"},
+    {"name": "Siva Ayam Hidup Enterprise", "role": "middleman", "district": "Batang Padang"},
+    {"name": "Perak Independent Broiler Link Enterprise", "role": "middleman", "district": "Larut Dan Matang"},
+    {"name": "Best Broiler Traders Enterprise", "role": "middleman", "district": "Manjung"},
+    {"name": "MK Broiler Aggregators Sdn Bhd", "role": "middleman", "district": "Batang Padang"},
+    {"name": "Zaini Poultry Collection Enterprise", "role": "middleman", "district": "Kinta"},
+    {"name": "Heng Lim Trading", "role": "middleman", "district": "Hilir Perak"},
 ]
 
 # Load model globally (startup)
@@ -190,7 +205,21 @@ def _init_contract_tables():
                     )
                     """
                 )
-                should_seed = os.getenv("SEED_CONTRACTS", "false").lower() == "true"
+                should_seed_personas = os.getenv("SEED_PERSONAS", "true").lower() == "true"
+                if should_seed_personas:
+                    cur.execute("select count(*) from personas")
+                    has_personas = cur.fetchone()[0] > 0
+                    if not has_personas:
+                        for persona in PERSONA_SEEDS:
+                            cur.execute(
+                                """
+                                insert into personas (id, name, role, district)
+                                values (%s, %s, %s, %s)
+                                """,
+                                (uuid4(), persona["name"], persona["role"], persona["district"]),
+                            )
+
+                should_seed = os.getenv("SEED_CONTRACTS", "true").lower() == "true"
                 if should_seed:
                     cur.execute("select count(*) from contract_blocks")
                     has_rows = cur.fetchone()[0] > 0
