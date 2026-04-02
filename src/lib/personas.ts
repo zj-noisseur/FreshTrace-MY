@@ -1,4 +1,5 @@
 import farmsData from "@/data/farms.json";
+import middlemenData from "@/data/middlemen.json";
 
 export type PersonaRole = "farmer" | "middleman";
 
@@ -18,20 +19,34 @@ export interface Persona {
 const findFarm = (name: string) =>
   (farmsData as any[]).find((farm) => farm["Farm Name"] === name);
 
-const personaSeeds: Persona[] = [
-  { id: "1", name: "Leelim Poultry Enterprise", role: "farmer", district: "", flockSize: 15000, houseType: "Open", avatar: "👨‍🌾" },
-  { id: "2", name: "Ng Kean Lee", role: "farmer", district: "", flockSize: 8500, houseType: "Closed", avatar: "🌾" },
-  { id: "3", name: "DLH Farm Sdn. Bhd", role: "farmer", district: "", flockSize: 22000, houseType: "Closed", avatar: "🐔" },
-  { id: "4", name: "T&H Hightech Close House", role: "farmer", district: "", flockSize: 12500, houseType: "Closed", avatar: "🏭" },
-  { id: "5", name: "Taiping Farm", role: "middleman", district: "", weeklyCapacity: 45000, cages: 18, avatar: "🚚" },
-  { id: "6", name: "Segari Poultry & Farm", role: "middleman", district: "", weeklyCapacity: 32000, cages: 12, avatar: "📦" },
+const findMiddleman = (name: string) =>
+  (middlemenData as any[]).find((middleman) => middleman.name === name);
+
+const farmerSeeds: Persona[] = [
+  { id: "f-1", name: "Leelim Poultry Enterprise", role: "farmer", district: "", flockSize: 15000, houseType: "Open", avatar: "👨‍🌾" },
+  { id: "f-2", name: "Ng Kean Lee", role: "farmer", district: "", flockSize: 8500, houseType: "Closed", avatar: "🌾" },
+  { id: "f-3", name: "DLH Farm Sdn. Bhd", role: "farmer", district: "", flockSize: 22000, houseType: "Closed", avatar: "🐔" },
+  { id: "f-4", name: "T&H Hightech Close House", role: "farmer", district: "", flockSize: 12500, houseType: "Closed", avatar: "🏭" },
 ];
 
+const middlemanSeeds: Persona[] = (middlemenData as any[]).map((middleman, index) => ({
+  id: `m-${index + 1}`,
+  name: middleman.name,
+  role: "middleman",
+  district: middleman.district || "",
+  weeklyCapacity: 30000,
+  cages: 10,
+  avatar: "🚚",
+}));
+
+const personaSeeds: Persona[] = [...farmerSeeds, ...middlemanSeeds];
+
 export const defaultPersonas: Persona[] = personaSeeds.map((persona) => {
-  const farm = findFarm(persona.name);
+  const farm = persona.role === "farmer" ? findFarm(persona.name) : null;
+  const middleman = persona.role === "middleman" ? findMiddleman(persona.name) : null;
   return {
     ...persona,
-    district: farm?.District || persona.district,
+    district: farm?.District || middleman?.district || persona.district,
     dun: farm?.DUN || persona.dun,
   };
 });

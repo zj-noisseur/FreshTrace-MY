@@ -1,0 +1,74 @@
+[
+  {
+    "name": "Rahman Broiler Collection",
+    "baseLocation": "Chemor, Perak",
+    "district": "Kinta",
+    "mukim": "Chemor",
+    "latitude": 4.7166,
+    "longitude": 101.1217,
+    "focus": "Serves small farms in Gopeng-Chemor-Ipoh corridor. Accepts 300-1,500 birds per pickup. Same-day/next-day lorry collection with cash-on-spot payment. Ideal for 1-3 shed operators."
+  },
+  {
+    "name": "Wong Ah Chai Poultry Trading",
+    "baseLocation": "Sungai Siput, Perak",
+    "district": "Kuala Kangsar",
+    "mukim": "Sungai Siput",
+    "latitude": 4.8195,
+    "longitude": 101.0818,
+    "focus": "Northern Perak farms (Kuala Kangsar-Sungai Siput). Collects 2-3 times weekly and channels to Ipoh wholesalers. Known for fair weighing and minimal rejection on healthy birds."
+  },
+  {
+    "name": "Siva Ayam Hidup Enterprise",
+    "baseLocation": "Tapah, Perak",
+    "district": "Batang Padang",
+    "mukim": "Tapah",
+    "latitude": 4.1977,
+    "longitude": 101.2615,
+    "focus": "Batang Padang district smallholders. Accepts lots as small as 150 birds. Offers transport support for remote farms and basic slaughter options."
+  },
+  {
+    "name": "Perak Independent Broiler Link Enterprise",
+    "baseLocation": "Taiping, Perak",
+    "district": "Larut Dan Matang",
+    "mukim": "Taiping",
+    "latitude": 4.85,
+    "longitude": 100.7333,
+    "focus": "Aggregates from independent farmers across Larut Matang. Provides grading, advance WhatsApp booking, and weekly price updates. Supplies to processors and exporters."
+  },
+  {
+    "name": "Best Broiler Traders Enterprise",
+    "baseLocation": "Sitiawan, Perak",
+    "district": "Manjung",
+    "mukim": "Sitiawan",
+    "latitude": 4.2168,
+    "longitude": 100.6978,
+    "focus": "Coastal Perak farms. Strong supply to wet markets and restaurants. Free catching labour for small operators and payment within 24 hours."
+  },
+  {
+    "name": "MK Broiler Aggregators Sdn Bhd",
+    "baseLocation": "Bidor, Perak",
+    "district": "Batang Padang",
+    "mukim": "Bidor",
+    "latitude": 4.1116,
+    "longitude": 101.2878,
+    "focus": "Works with 20-30 individual operators. Uses better logistics (including refrigerated options for longer distances). Occasional feed credit and price negotiation support."
+  },
+  {
+    "name": "Zaini Poultry Collection Enterprise",
+    "baseLocation": "Ipoh / Chemor area, Perak",
+    "district": "Kinta",
+    "mukim": "Chemor",
+    "latitude": 4.5975,
+    "longitude": 101.0901,
+    "focus": "Doorstep collection even for 100-200 birds from home-based or small reban operators. Offers halal slaughter and frozen chicken as value-added services."
+  },
+  {
+    "name": "Heng Lim Trading",
+    "baseLocation": "Teluk Intan, Perak",
+    "district": "Hilir Perak",
+    "mukim": "Teluk Intan",
+    "latitude": 4.025,
+    "longitude": 101.02,
+    "focus": "Southern Perak farmers distant from main hubs. Reliable weekly collection runs and transport to larger markets."
+  }
+]
