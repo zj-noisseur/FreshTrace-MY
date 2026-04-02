@@ -125,14 +125,19 @@ class AgenticNewsFetcher:
                     raw_date = item.get("publishedDate") or item.get("published_date") or item.get("date")
 
                 normalized_date = self._normalize_date(raw_date) or end_date
-                    
+
+                content = self._fetch_article_content(url) if self.firecrawl_client else ""
+
+                if not self._is_relevant_article(title, desc, url, content):
+                    continue
+
                 articles.append({
                     # Fallback to end_date when provider does not include publication date.
                     "date": normalized_date,
                     "source": url,
                     "title": title,
                     "title_summary": self._summarize_title(title),
-                    "snippet": desc,
+                    "snippet": self._build_snippet(desc, content),
                 })
                 
             if not articles:
@@ -156,6 +161,106 @@ class AgenticNewsFetcher:
         if " - " in cleaned:
             cleaned = cleaned.split(" - ", 1)[0].strip()
         return cleaned or title
+
+    def _fetch_article_content(self, url: str) -> str:
+        if not url or url == "Web Search":
+            return ""
+
+        try:
+            doc = self.firecrawl_client.scrape(
+                url,
+                formats=["summary", "markdown"],
+                only_main_content=True,
+                fast_mode=True,
+            )
+        except Exception as e:
+            print(f"Error scraping content for '{url}': {e}")
+            return ""
+
+        summary = ""
+        markdown = ""
+        if isinstance(doc, dict):
+            summary = doc.get("summary", "") or ""
+            markdown = doc.get("markdown", "") or ""
+        else:
+            summary = getattr(doc, "summary", "") or ""
+            markdown = getattr(doc, "markdown", "") or ""
+
+        content = summary or markdown
+        return " ".join(content.split()).strip()
+
+    def _build_snippet(self, desc: str, content: str) -> str:
+        if content:
+            return content
+        return desc
+
+    def _is_relevant_article(self, title: str, desc: str, url: str, content: str) -> bool:
+        text = f"{title} {desc} {content} {url}".lower()
+
+        banned_terms = [
+            "sitemap",
+            "xml",
+            "facebook.com",
+            "youtube.com",
+            "instagram.com",
+            "tiktok.com",
+            "macrotrends",
+            "investing.com",
+            "finance.yahoo.com",
+            "tradingeconomics",
+        ]
+
+        if any(term in text for term in banned_terms):
+            return False
+
+        boilerplate_terms = [
+            "enable javascript",
+            "disable ad blocker",
+            "ad blocker",
+            "subscribe",
+            "sign in",
+            "cookie",
+            "cookies",
+            "privacy policy",
+            "terms of service",
+        ]
+
+        if any(term in text for term in boilerplate_terms):
+            return False
+
+        if content and len(content) < 120:
+            return False
+
+        primary_terms = [
+            "chicken",
+            "poultry",
+            "broiler",
+        ]
+
+        if any(term in text for term in primary_terms):
+            return True
+
+        secondary_terms = [
+            "feed",
+            "corn",
+            "soy",
+            "soybean",
+            "grain",
+            "subsidy",
+            "price ceiling",
+            "export ban",
+            "wholesale",
+            "retail",
+            "ex-farm",
+            "ex farm",
+            "malaysia",
+            "myr",
+            "usd",
+            "inflation",
+        ]
+
+        matches = sum(1 for term in secondary_terms if term in text)
+        return matches >= 2
 
 
     def _normalize_date(self, raw_date) -> str | None:
