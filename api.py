@@ -889,7 +889,16 @@ def simulate_contract(target_date: str):
             prior_news_summary=prior_summary_text,
             reality_news_summary=reality_summary_text,
             model_forecast=baseline_forecast_results,
-            ground_truth=ground_truth
+            ground_truth=ground_truth,
+            style="paragraph"
+        )
+        strategic_evaluation_bullets = xai_agent.evaluate_contract(
+            target_date=target_date,
+            prior_news_summary=prior_summary_text,
+            reality_news_summary=reality_summary_text,
+            model_forecast=baseline_forecast_results,
+            ground_truth=ground_truth,
+            style="bullets"
         )
         print(f"[{time.time()-start_time:.2f}s] XaiEvaluator testing completed.")
 
@@ -904,6 +913,7 @@ def simulate_contract(target_date: str):
             "scenario_forecasts": scenario_results,
             "ground_truth_reality": ground_truth,
             "xai_strategic_evaluation": strategic_evaluation,
+            "xai_strategic_evaluation_bullets": strategic_evaluation_bullets,
             "conformal_q": conformal_q,
             "asymmetry_alert": asymmetry["asymmetry_alert"],
             "asymmetry_avg_spread": asymmetry["avg_spread"],

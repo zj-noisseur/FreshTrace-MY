@@ -12,21 +12,33 @@ class XaiEvaluator:
         self.gemini = GeminiClient(model_name="gemini-2.5-flash")
         self.llm_model = "gemini-2.5-flash"
 
-    def evaluate_contract(self, target_date: str, prior_news_summary: str, reality_news_summary: str, model_forecast: list, ground_truth: list) -> str:
+    def evaluate_contract(self, target_date: str, prior_news_summary: str, reality_news_summary: str, model_forecast: list, ground_truth: list, style: str = "paragraph") -> str:
         """
         Uses the local LLM to evaluate the AutoGluon forecast alongside MACRO news, and actual outcomes.
         Calculates basic math margins to prevent small-model math hallucinations.
         """
-        system_prompt = (
-            "You are an expert Explainable AI (XAI) Data Scientist evaluating a machine learning model's performance in the Malaysian poultry market. "
-            "You will be given the model's 8-week chicken price forecast alongside what ACTUAL prices occurred. "
-            "Crucially, you will be given the macroeconomic news of what happened *during those exact 8 weeks* (the reality news). "
-            "Your task is to write a highly analytical evaluation paragraph. You MUST: "
-            "1) Explicitly state how accurate the prediction was compared to reality based on the pre-calculated math. "
-            "2) Explain WHY the actual price moved the way it did by directly correlating the error/trend to the 'Reality 8-Week News Summary'. "
-            "3) Conclude on whether the AI missed a sudden market shift that occurred during the 8 weeks. "
-            "Limit the response to a single, dense paragraph and keep it under ~90 words, ending with a complete sentence."
-        )
+        if style == "bullets":
+            system_prompt = (
+                "You are an expert Explainable AI (XAI) Data Scientist evaluating a machine learning model's performance in the Malaysian poultry market. "
+                "You will be given the model's 8-week chicken price forecast alongside what ACTUAL prices occurred. "
+                "Crucially, you will be given the macroeconomic news of what happened *during those exact 8 weeks* (the reality news). "
+                "Your task is to write a highly analytical evaluation. You MUST: "
+                "1) Explicitly state how accurate the prediction was compared to reality based on the pre-calculated math. "
+                "2) Explain WHY the actual price moved the way it did by directly correlating the error/trend to the 'Reality 8-Week News Summary'. "
+                "3) Conclude on whether the AI missed a sudden market shift that occurred during the 8 weeks. "
+                "Return 5-7 bullet points, each starting with '- '. Keep the total length roughly 120-180 words and end with a complete sentence."
+            )
+        else:
+            system_prompt = (
+                "You are an expert Explainable AI (XAI) Data Scientist evaluating a machine learning model's performance in the Malaysian poultry market. "
+                "You will be given the model's 8-week chicken price forecast alongside what ACTUAL prices occurred. "
+                "Crucially, you will be given the macroeconomic news of what happened *during those exact 8 weeks* (the reality news). "
+                "Your task is to write a highly analytical evaluation. You MUST: "
+                "1) Explicitly state how accurate the prediction was compared to reality based on the pre-calculated math. "
+                "2) Explain WHY the actual price moved the way it did by directly correlating the error/trend to the 'Reality 8-Week News Summary'. "
+                "3) Conclude on whether the AI missed a sudden market shift that occurred during the 8 weeks. "
+                "Write 2-3 paragraphs totaling roughly 200-300 words, ending with a complete sentence."
+            )
         
         # Format the forecast and ground truth securely
         forecast_str = ", ".join([f"W{i+1}: RM{f['median_forecast']}" for i, f in enumerate(model_forecast)])
@@ -56,7 +68,7 @@ class XaiEvaluator:
             response = self.gemini.generate(
                 prompt,
                 temperature=0.3,
-                max_output_tokens=260,
+                max_output_tokens=2048,
             )
             return response or "Error generating XAI evaluation due to empty LLM response."
         except Exception as e:
