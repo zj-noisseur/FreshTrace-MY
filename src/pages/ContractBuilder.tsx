@@ -17,6 +17,8 @@ import { Lock, Users, Gavel, MapPin, CheckCircle2, CalendarIcon } from "lucide-r
 import { cn } from "@/lib/utils";
 import Map, { Marker, NavigationControl, Source, Layer, FillLayer, LineLayer } from "react-map-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
+import farmsData from "@/data/farms.json";
+import middlemenData from "@/data/middlemen.json";
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_API_KEY || import.meta.env.MAPBOX_API_KEY;
 const API_BASE = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || "https://x8gsg80g8o8wo8w8ssw8kgsg.143.198.88.19.sslip.io";
@@ -34,6 +36,113 @@ const filterLayerLine: LineLayer = {
 };
 
 const initialBlocks: any[] = [];
+const fallbackBlocks = buildFallbackBlocks();
+
+function buildFallbackBlocks() {
+  const farms = (farmsData as any[])
+    .map((farm) => ({
+      name: farm["Farm Name"],
+      district: farm["District"],
+      lat: farm["Latitude"],
+      lng: farm["Longitude"],
+    }))
+    .filter((farm) => farm.name && farm.district && Number.isFinite(farm.lat) && Number.isFinite(farm.lng));
+
+  const middlemen = (middlemenData as any[]).map((middleman) => ({
+    name: middleman.name,
+    district: middleman.district,
+    lat: middleman.latitude,
+    lng: middleman.longitude,
+  }));
+
+  const findFarmByDistrict = (district: string, exclude: string[] = []) => {
+    return farms.find((farm) => farm.district === district && !exclude.includes(farm.name)) || farms.find((farm) => !exclude.includes(farm.name));
+  };
+
+  const pickMiddleman = (index: number) => middlemen[index % middlemen.length];
+
+  const farmA = findFarmByDistrict("Kerian") || farms[0];
+  const farmB = findFarmByDistrict(farmA?.district || "", [farmA?.name].filter(Boolean));
+  const farmC = findFarmByDistrict("Manjung") || farms[1];
+  const farmD = findFarmByDistrict("Larut Dan Matang") || farms[2];
+
+  const middlemanA = pickMiddleman(0);
+  const middlemanB = pickMiddleman(3);
+  const middlemanC = pickMiddleman(5);
+
+  if (!farmA || !farmB || !farmC || !farmD || middlemen.length === 0) {
+    return [];
+  }
+
+  return [
+    {
+      id: "fallback-a",
+      districts: [farmA.district],
+      targetVolume: 50000,
+      currentVolume: 32000,
+      desiredPrice: 4.2,
+      pickupWeeks: ["Week 42", "Week 43"],
+      status: "funding",
+      creator: farmA.name,
+      terms: "Delivery to Ipoh collection point weekly.",
+      pledges: [
+        { farmerName: farmA.name, amount: 14000, prefDate: "Week 42" },
+        { farmerName: farmB.name, amount: 18000, prefDate: "Week 43" },
+      ],
+      bids: [],
+      markers: [
+        { lng: farmA.lng, lat: farmA.lat },
+        { lng: farmB.lng, lat: farmB.lat },
+      ],
+    },
+    {
+      id: "fallback-b",
+      districts: [farmC.district],
+      targetVolume: 80000,
+      currentVolume: 80000,
+      desiredPrice: 4.32,
+      pickupWeeks: ["Week 44"],
+      status: "bidding",
+      creator: farmC.name,
+      terms: "Delivery direct to processing plant.",
+      pledges: [
+        { farmerName: farmC.name, amount: 50000, prefDate: "Week 44" },
+        { farmerName: farmD.name, amount: 30000, prefDate: "Week 44" },
+      ],
+      bids: [
+        { middlemanName: middlemanA.name, bidPrice: 4.35, status: "pending" },
+        { middlemanName: middlemanB.name, bidPrice: 4.4, status: "pending" },
+      ],
+      markers: [
+        { lng: farmC.lng, lat: farmC.lat },
+        { lng: middlemanA.lng, lat: middlemanA.lat },
+      ],
+    },
+    {
+      id: "fallback-c",
+      districts: [farmD.district],
+      targetVolume: 40000,
+      currentVolume: 40000,
+      desiredPrice: 4.4,
+      pickupWeeks: ["Week 45"],
+      status: "pending_signature",
+      creator: farmD.name,
+      terms: "Standard Grade A Only, Farm-Gate Pickup",
+      pledges: [
+        { farmerName: farmD.name, amount: 20000, prefDate: "Week 45" },
+        { farmerName: farmA.name, amount: 20000, prefDate: "Week 45" },
+      ],
+      bids: [
+        { middlemanName: middlemanC.name, bidPrice: 4.55, status: "won" },
+        { middlemanName: middlemanB.name, bidPrice: 4.45, status: "lost" },
+      ],
+      markers: [
+        { lng: farmD.lng, lat: farmD.lat },
+        { lng: middlemanC.lng, lat: middlemanC.lat },
+      ],
+    },
+  ];
+}
 
 const ContractBuilder = () => {
   const { activePersona, targetDate } = usePersona();
@@ -70,6 +179,13 @@ const ContractBuilder = () => {
       }
       const data = await response.json();
       const nextBlocks = Array.isArray(data.blocks) ? data.blocks : [];
+      if (!nextBlocks.length && !hasLoadedRef.current) {
+        hasLoadedRef.current = true;
+        setBlocks(fallbackBlocks);
+        setSelectedBlock(fallbackBlocks[0] || null);
+        return;
+      }
+
       setBlocks(nextBlocks);
 
       if (!hasLoadedRef.current) {
@@ -88,7 +204,7 @@ const ContractBuilder = () => {
         hasLoadedRef.current = true;
         setSelectedBlock(null);
       }
-      setBlocks([]);
+      setBlocks(fallbackBlocks);
     }
   };
 
