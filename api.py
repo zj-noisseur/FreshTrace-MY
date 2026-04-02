@@ -6,6 +6,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from autogluon.timeseries import TimeSeriesDataFrame, TimeSeriesPredictor
 from datetime import datetime, timedelta
+from typing import List, Optional
+from uuid import uuid4
+
+import psycopg2
+from psycopg2.extras import Json, RealDictCursor
 
 # Import our agentic backtesting news fetcher
 try:
@@ -50,6 +55,66 @@ SCENARIO_MULTIPLIERS = {
     "recovery": 0.97,
 }
 
+CONTRACT_SEED_BLOCKS = [
+    {
+        "id": "block-a",
+        "districts": ["Kerian", "Selama"],
+        "target_volume": 50000,
+        "current_volume": 35000,
+        "desired_price": 4.20,
+        "pickup_weeks": ["Week 42", "Week 43"],
+        "status": "funding",
+        "creator": "Leelim Poultry",
+        "terms": "Delivery to Ipoh collection point weekly.",
+        "pledges": [
+            {"farmer_name": "Ahmad Poultry", "amount": 15000, "pref_date": "Week 42"},
+            {"farmer_name": "Hassan Enterprise", "amount": 20000, "pref_date": "Week 43"},
+        ],
+        "bids": [],
+        "markers": [{"lng": 100.46, "lat": 5.01}, {"lng": 100.69, "lat": 5.22}],
+    },
+    {
+        "id": "block-b",
+        "districts": ["Manjung"],
+        "target_volume": 100000,
+        "current_volume": 100000,
+        "desired_price": 4.30,
+        "pickup_weeks": ["Week 44"],
+        "status": "bidding",
+        "creator": "DLH Farm Sdn. Bhd",
+        "terms": "Delivery direct to processing plant.",
+        "pledges": [
+            {"farmer_name": "DLH Farm Sdn. Bhd", "amount": 60000, "pref_date": "Week 44"},
+            {"farmer_name": "Wong Chicken", "amount": 40000, "pref_date": "Week 44"},
+        ],
+        "bids": [
+            {"middleman_name": "Southern Perak Collector", "bid_price": 4.35, "status": "pending"},
+            {"middleman_name": "Ipoh Premium Poultry", "bid_price": 4.40, "status": "pending"},
+        ],
+        "markers": [{"lng": 100.66, "lat": 4.29}, {"lng": 100.69, "lat": 4.21}],
+    },
+    {
+        "id": "block-c",
+        "districts": ["Hilir Perak"],
+        "target_volume": 40000,
+        "current_volume": 40000,
+        "desired_price": 4.40,
+        "pickup_weeks": ["Week 45"],
+        "status": "pending_signature",
+        "creator": "Amanah Poultry",
+        "terms": "Standard Grade A Only, Farm-Gate Pickup",
+        "pledges": [
+            {"farmer_name": "Amanah Poultry", "amount": 20000, "pref_date": "Week 45"},
+            {"farmer_name": "Bakti Farms", "amount": 20000, "pref_date": "Week 45"},
+        ],
+        "bids": [
+            {"middleman_name": "Klang Valley Distributors", "bid_price": 4.55, "status": "won"},
+            {"middleman_name": "Southern Perak Collector", "bid_price": 4.45, "status": "lost"},
+        ],
+        "markers": [{"lng": 101.02, "lat": 4.00}, {"lng": 100.95, "lat": 3.98}],
+    },
+]
+
 # Load model globally (startup)
 try:
     print(f"Loading latest AutoGluon model from: {MODEL_BASE_DIR}")
@@ -57,6 +122,226 @@ try:
 except Exception as e:
     print(f"Warning: Failed to load predictor on startup. {e}")
     predictor = None
+
+
+def _get_db_connection():
+    db_url = os.getenv("DATABASE_URL")
+    if not db_url:
+        raise HTTPException(status_code=500, detail="DATABASE_URL is not set.")
+    return psycopg2.connect(db_url)
+
+
+def _init_contract_tables():
+    conn = _get_db_connection()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    create table if not exists contract_blocks (
+                        id text primary key,
+                        districts jsonb not null,
+                        target_volume integer not null,
+                        current_volume integer not null,
+                        desired_price numeric not null,
+                        pickup_weeks jsonb not null,
+                        status text not null,
+                        creator text not null,
+                        terms text not null,
+                        markers jsonb not null,
+                        created_at timestamptz default now()
+                    )
+                    """
+                )
+                cur.execute(
+                    """
+                    create table if not exists contract_pledges (
+                        id uuid primary key,
+                        block_id text references contract_blocks(id) on delete cascade,
+                        farmer_name text not null,
+                        amount integer not null,
+                        pref_date text not null,
+                        created_at timestamptz default now()
+                    )
+                    """
+                )
+                cur.execute(
+                    """
+                    create table if not exists contract_bids (
+                        id uuid primary key,
+                        block_id text references contract_blocks(id) on delete cascade,
+                        middleman_name text not null,
+                        bid_price numeric not null,
+                        status text not null,
+                        created_at timestamptz default now()
+                    )
+                    """
+                )
+                cur.execute("select count(*) from contract_blocks")
+                has_rows = cur.fetchone()[0] > 0
+                if not has_rows:
+                    for block in CONTRACT_SEED_BLOCKS:
+                        cur.execute(
+                            """
+                            insert into contract_blocks
+                                (id, districts, target_volume, current_volume, desired_price, pickup_weeks,
+                                 status, creator, terms, markers)
+                            values
+                                (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            """
+                            ,
+                            (
+                                block["id"],
+                                Json(block["districts"]),
+                                block["target_volume"],
+                                block["current_volume"],
+                                block["desired_price"],
+                                Json(block["pickup_weeks"]),
+                                block["status"],
+                                block["creator"],
+                                block["terms"],
+                                Json(block["markers"]),
+                            ),
+                        )
+                        for pledge in block.get("pledges", []):
+                            cur.execute(
+                                """
+                                insert into contract_pledges
+                                    (id, block_id, farmer_name, amount, pref_date)
+                                values
+                                    (%s, %s, %s, %s, %s)
+                                """
+                                ,
+                                (
+                                    uuid4(),
+                                    block["id"],
+                                    pledge["farmer_name"],
+                                    pledge["amount"],
+                                    pledge["pref_date"],
+                                ),
+                            )
+                        for bid in block.get("bids", []):
+                            cur.execute(
+                                """
+                                insert into contract_bids
+                                    (id, block_id, middleman_name, bid_price, status)
+                                values
+                                    (%s, %s, %s, %s, %s)
+                                """
+                                ,
+                                (
+                                    uuid4(),
+                                    block["id"],
+                                    bid["middleman_name"],
+                                    bid["bid_price"],
+                                    bid["status"],
+                                ),
+                            )
+    finally:
+        conn.close()
+
+
+@app.on_event("startup")
+def _startup_contracts():
+    try:
+        _init_contract_tables()
+    except HTTPException as exc:
+        print(f"Contract storage disabled: {exc.detail}")
+    except Exception as exc:
+        print(f"Contract storage init failed: {exc}")
+
+
+class PledgeInput(BaseModel):
+    farmer_name: str
+    amount: int
+    pref_date: str
+
+
+class BidInput(BaseModel):
+    middleman_name: str
+    bid_price: float
+    status: Optional[str] = "pending"
+
+
+class BlockCreate(BaseModel):
+    districts: List[str]
+    target_volume: int
+    current_volume: int
+    desired_price: float
+    pickup_weeks: List[str]
+    creator: str
+    terms: str
+    markers: List[dict]
+    pledges: Optional[List[PledgeInput]] = None
+
+
+class PledgeCreate(BaseModel):
+    block_id: str
+    farmer_name: str
+    amount: int
+    pref_date: str
+
+
+class BidCreate(BaseModel):
+    block_id: str
+    middleman_name: str
+    bid_price: float
+    status: Optional[str] = "pending"
+
+
+def _format_block(row: dict, pledges_by_block: dict, bids_by_block: dict) -> dict:
+    block_id = row["id"]
+    return {
+        "id": block_id,
+        "districts": row["districts"],
+        "targetVolume": row["target_volume"],
+        "currentVolume": row["current_volume"],
+        "desiredPrice": float(row["desired_price"]),
+        "pickupWeeks": row["pickup_weeks"],
+        "status": row["status"],
+        "creator": row["creator"],
+        "terms": row["terms"],
+        "markers": row["markers"],
+        "pledges": pledges_by_block.get(block_id, []),
+        "bids": bids_by_block.get(block_id, []),
+    }
+
+
+def _fetch_contract_blocks() -> List[dict]:
+    conn = _get_db_connection()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("select * from contract_blocks order by created_at desc")
+                blocks = cur.fetchall()
+                cur.execute("select * from contract_pledges")
+                pledges = cur.fetchall()
+                cur.execute("select * from contract_bids")
+                bids = cur.fetchall()
+
+        pledges_by_block = {}
+        for pledge in pledges:
+            pledges_by_block.setdefault(pledge["block_id"], []).append(
+                {
+                    "farmerName": pledge["farmer_name"],
+                    "amount": pledge["amount"],
+                    "prefDate": pledge["pref_date"],
+                }
+            )
+
+        bids_by_block = {}
+        for bid in bids:
+            bids_by_block.setdefault(bid["block_id"], []).append(
+                {
+                    "middlemanName": bid["middleman_name"],
+                    "bidPrice": float(bid["bid_price"]),
+                    "status": bid["status"],
+                }
+            )
+
+        return [_format_block(row, pledges_by_block, bids_by_block) for row in blocks]
+    finally:
+        conn.close()
 
 
 def _apply_feed_shock(covariates: dict, multiplier: float) -> dict:
@@ -271,6 +556,146 @@ def get_available_dates():
     return {
         "dates": [pd.to_datetime(d).strftime('%Y-%m-%d') for d in valid_dates]
     }
+
+
+@app.get("/contracts/blocks")
+def list_contract_blocks():
+    return {"blocks": _fetch_contract_blocks()}
+
+
+@app.post("/contracts/blocks")
+def create_contract_block(payload: BlockCreate):
+    block_id = f"block-{uuid4().hex[:8]}"
+    pledges = payload.pledges or []
+    current_volume = payload.current_volume
+    if pledges:
+        current_volume = sum(p.amount for p in pledges)
+    status = "bidding" if current_volume >= payload.target_volume else "funding"
+
+    conn = _get_db_connection()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    insert into contract_blocks
+                        (id, districts, target_volume, current_volume, desired_price, pickup_weeks,
+                         status, creator, terms, markers)
+                    values
+                        (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    """
+                    ,
+                    (
+                        block_id,
+                        Json(payload.districts),
+                        payload.target_volume,
+                        current_volume,
+                        payload.desired_price,
+                        Json(payload.pickup_weeks),
+                        status,
+                        payload.creator,
+                        payload.terms,
+                        Json(payload.markers),
+                    ),
+                )
+                for pledge in pledges:
+                    cur.execute(
+                        """
+                        insert into contract_pledges
+                            (id, block_id, farmer_name, amount, pref_date)
+                        values
+                            (%s, %s, %s, %s, %s)
+                        """
+                        ,
+                        (
+                            uuid4(),
+                            block_id,
+                            pledge.farmer_name,
+                            pledge.amount,
+                            pledge.pref_date,
+                        ),
+                    )
+        return {"block_id": block_id}
+    finally:
+        conn.close()
+
+
+@app.post("/contracts/pledges")
+def create_contract_pledge(payload: PledgeCreate):
+    conn = _get_db_connection()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "select target_volume, current_volume from contract_blocks where id = %s",
+                    (payload.block_id,),
+                )
+                row = cur.fetchone()
+                if not row:
+                    raise HTTPException(status_code=404, detail="Block not found.")
+
+                target_volume, current_volume = row
+                new_volume = current_volume + payload.amount
+                status = "bidding" if new_volume >= target_volume else "funding"
+
+                cur.execute(
+                    "update contract_blocks set current_volume = %s, status = %s where id = %s",
+                    (new_volume, status, payload.block_id),
+                )
+                cur.execute(
+                    """
+                    insert into contract_pledges
+                        (id, block_id, farmer_name, amount, pref_date)
+                    values
+                        (%s, %s, %s, %s, %s)
+                    """
+                    ,
+                    (
+                        uuid4(),
+                        payload.block_id,
+                        payload.farmer_name,
+                        payload.amount,
+                        payload.pref_date,
+                    ),
+                )
+        return {"status": "ok"}
+    finally:
+        conn.close()
+
+
+@app.post("/contracts/bids")
+def create_contract_bid(payload: BidCreate):
+    conn = _get_db_connection()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "select id from contract_blocks where id = %s",
+                    (payload.block_id,),
+                )
+                row = cur.fetchone()
+                if not row:
+                    raise HTTPException(status_code=404, detail="Block not found.")
+
+                cur.execute(
+                    """
+                    insert into contract_bids
+                        (id, block_id, middleman_name, bid_price, status)
+                    values
+                        (%s, %s, %s, %s, %s)
+                    """
+                    ,
+                    (
+                        uuid4(),
+                        payload.block_id,
+                        payload.middleman_name,
+                        payload.bid_price,
+                        payload.status or "pending",
+                    ),
+                )
+        return {"status": "ok"}
+    finally:
+        conn.close()
 
 @app.get("/forecast")
 def generate_forecast():

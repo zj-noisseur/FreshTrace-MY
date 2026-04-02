@@ -2,6 +2,7 @@
 .nixpacks/
 docker-compose.yaml
 node_modules/
+.vite/
 __pycache__/
 *.pyc
 utils/__pycache__/
