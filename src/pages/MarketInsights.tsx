@@ -42,6 +42,7 @@ const {
   const [insightMode, setInsightMode] = useState<"prediction" | "backtest">("prediction");
   const [isInsightsLoading, setIsInsightsLoading] = useState(false);
   const [analysisView, setAnalysisView] = useState<"paragraph" | "bullets">("paragraph");
+  const [spreadStats, setSpreadStats] = useState({ avg: 0, max: 0, min: 0 });
 
   const getAnalysisBullets = (text: string) => {
     if (!text) return [];
@@ -72,16 +73,27 @@ const {
         if (forecastArray) {
             const mappedData = forecastArray.map((f: any, idx: number) => {
               const actualObj = marketData.ground_truth_reality?.find((gt: any) => gt.date === f.date);
+              const spread = f.upper_90 - f.lower_10;
               return {
                 week: `W${idx + 1}`,
                 price: f.median_forecast,
                 actual: actualObj ? actualObj.actual_price : null,
                 low: f.lower_10,
                 high: f.upper_90,
+                spread,
                 date: f.date
               };
             });
             setPriceData(mappedData);
+            const spreads = mappedData.map((row) => row.spread).filter((v) => Number.isFinite(v));
+            if (spreads.length > 0) {
+              const sum = spreads.reduce((acc, v) => acc + v, 0);
+              setSpreadStats({
+                avg: sum / spreads.length,
+                max: Math.max(...spreads),
+                min: Math.min(...spreads),
+              });
+            }
         }
 
         if (marketData.xai_strategic_evaluation) {
@@ -206,7 +218,7 @@ const {
         </motion.div>
       ) : (
         <>
-      {/* Price Trend Chart */}
+      {/* Price Spread Chart */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -215,55 +227,68 @@ const {
       >
         <div className="flex items-center gap-3 mb-4">
           <ChickenMascot className="w-12 h-12" mood="happy" />
-          <h2 className="font-handwriting text-2xl font-bold">Chicken Price Story (8 Weeks) 🐔</h2>
+          <div>
+            <h2 className="font-handwriting text-2xl font-bold">Price Spread Outlook (8 Weeks) 🐔</h2>
+            <p className="text-sm text-muted-foreground">Range shows the likely band (10th to 90th percentile), not a precise price.</p>
+          </div>
         </div>
         <ResponsiveContainer width="100%" height={280}>
-          <LineChart data={priceData}>
+          <AreaChart data={priceData}>
             <CartesianGrid strokeDasharray="5 5" stroke="#E8E0D0" />
             <XAxis dataKey="week" tick={{ fontFamily: "Quicksand", fontWeight: 600 }} />
-              <YAxis domain={['auto', 'auto']} tick={{ fontFamily: "Quicksand", fontWeight: 600 }} tickFormatter={(v) => `RM${v}`} />
-              <Tooltip
-                contentStyle={{ borderRadius: "1.5rem", border: "2px solid #2D3436", fontFamily: "Quicksand", backgroundColor: "#fff" }}
-                itemStyle={{ color: "#2D3436", fontWeight: "bold" }}
-                formatter={(value: number, name: string) => {
-                  const label = name === "actual" ? "Actual Reality" : "Predicted Price";
-                  return [`RM ${value.toFixed(2)}`, label];
-                }}
-                labelStyle={{ color: "#2D3436", fontWeight: "bold", marginBottom: "4px" }}
+            <YAxis domain={['auto', 'auto']} tick={{ fontFamily: "Quicksand", fontWeight: 600 }} tickFormatter={(v) => `RM${v}`} />
+            <Tooltip
+              contentStyle={{ borderRadius: "1.5rem", border: "2px solid #2D3436", fontFamily: "Quicksand", backgroundColor: "#fff" }}
+              itemStyle={{ color: "#2D3436", fontWeight: "bold" }}
+              formatter={(value: number, name: string) => {
+                const label = name === "price" ? "Median (Context Only)" : name === "high" ? "Upper (90th)" : name === "low" ? "Lower (10th)" : "Actual Reality";
+                return [`RM ${value.toFixed(2)}`, label];
+              }}
+              labelStyle={{ color: "#2D3436", fontWeight: "bold", marginBottom: "4px" }}
             />
-            <Line type="monotone" dataKey="actual" stroke="#10B981" strokeWidth={4} strokeDasharray="5 5" dot={{ r: 6, fill: "#10B981", stroke: "#2D3436", strokeWidth: 2 }} />
-            <Line type="monotone" dataKey="price" stroke="#FB923C" strokeWidth={4} dot={{ r: 6, fill: "#FB923C", stroke: "#2D3436", strokeWidth: 2 }} />
-          </LineChart>
+            <Area type="monotone" dataKey="high" stroke="none" fill="#D1FAE5" fillOpacity={0.85} />
+            <Area type="monotone" dataKey="low" stroke="none" fill="#FFFBEB" fillOpacity={1} />
+            <Line type="monotone" dataKey="price" stroke="#FB923C" strokeWidth={2} strokeDasharray="4 4" dot={false} />
+            <Line type="monotone" dataKey="actual" stroke="#10B981" strokeWidth={3} strokeDasharray="5 5" dot={false} />
+          </AreaChart>
         </ResponsiveContainer>
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="rounded-storybook border-2 border-foreground/20 bg-background/50 p-3">
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Average spread</p>
+            <p className="text-lg font-semibold">RM {spreadStats.avg.toFixed(2)}</p>
+          </div>
+          <div className="rounded-storybook border-2 border-foreground/20 bg-background/50 p-3">
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Max spread</p>
+            <p className="text-lg font-semibold">RM {spreadStats.max.toFixed(2)}</p>
+          </div>
+          <div className="rounded-storybook border-2 border-foreground/20 bg-background/50 p-3">
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Min spread</p>
+            <p className="text-lg font-semibold">RM {spreadStats.min.toFixed(2)}</p>
+          </div>
+        </div>
       </motion.div>
 
-      {/* Fan Chart */}
+      {/* Spread Width */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
         className="rounded-storybook border-2 border-foreground bg-card shadow-sticker p-6"
       >
-        <h2 className="font-handwriting text-2xl font-bold mb-4">Price Confidence Range 🎯</h2>
+        <h2 className="font-handwriting text-2xl font-bold mb-4">Spread Width Over Time 🎯</h2>
         <ResponsiveContainer width="100%" height={220}>
-          <AreaChart data={priceData}>
+          <LineChart data={priceData}>
             <CartesianGrid strokeDasharray="5 5" stroke="#E8E0D0" />
             <XAxis dataKey="week" tick={{ fontFamily: "Quicksand", fontWeight: 600 }} />
-              <YAxis domain={['auto', 'auto']} tick={{ fontFamily: "Quicksand", fontWeight: 600 }} tickFormatter={(v) => `RM${v}`} />
-              <Tooltip 
-                contentStyle={{ borderRadius: "1.5rem", border: "2px solid #2D3436", fontFamily: "Quicksand", backgroundColor: "#fff" }} 
-                itemStyle={{ color: "#2D3436", fontWeight: "bold" }}
-                labelStyle={{ color: "#2D3436", fontWeight: "bold", marginBottom: "4px" }}
-                formatter={(value: number, name: string) => {
-                  const label = name === "price" ? "Price" : name === "high" ? "Upper Bound" : name === "low" ? "Lower Bound" : "Actual Reality";
-                  return [`RM ${value.toFixed(2)}`, label];
-                }}
-              />
-            <Area type="monotone" dataKey="high" stroke="none" fill="#D1FAE5" fillOpacity={0.8} />
-            <Area type="monotone" dataKey="low" stroke="none" fill="#FFFBEB" fillOpacity={1} />
-            <Line type="monotone" dataKey="actual" stroke="#10B981" strokeWidth={3} strokeDasharray="5 5" dot={false} />
-            <Line type="monotone" dataKey="price" stroke="#FB923C" strokeWidth={3} dot={false} />
-          </AreaChart>
+            <YAxis domain={['auto', 'auto']} tick={{ fontFamily: "Quicksand", fontWeight: 600 }} tickFormatter={(v) => `RM${v}`} />
+            <Tooltip 
+              contentStyle={{ borderRadius: "1.5rem", border: "2px solid #2D3436", fontFamily: "Quicksand", backgroundColor: "#fff" }} 
+              itemStyle={{ color: "#2D3436", fontWeight: "bold" }}
+              labelStyle={{ color: "#2D3436", fontWeight: "bold", marginBottom: "4px" }}
+              formatter={(value: number) => [`RM ${value.toFixed(2)}`, "Spread Width"]}
+            />
+            <Line type="monotone" dataKey="spread" stroke="#0EA5E9" strokeWidth={3} dot={{ r: 4, fill: "#0EA5E9", stroke: "#2D3436", strokeWidth: 2 }} />
+          </LineChart>
         </ResponsiveContainer>
       </motion.div>
 
