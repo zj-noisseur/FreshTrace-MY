@@ -21,9 +21,9 @@ export const AddPersonaDialog: React.FC<Props> = ({ open, onOpenChange }) => {
   const [flockSize, setFlockSize] = useState("");
   const [avatar, setAvatar] = useState("🐓");
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!name || !district) return;
-    addPersona({
+    await addPersona({
       id: Date.now().toString(),
       name,
       role,

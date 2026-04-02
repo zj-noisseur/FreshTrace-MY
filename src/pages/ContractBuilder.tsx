@@ -19,6 +19,7 @@ import Map, { Marker, NavigationControl, Source, Layer, FillLayer, LineLayer } f
 import "mapbox-gl/dist/mapbox-gl.css";
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_API_KEY || import.meta.env.MAPBOX_API_KEY;
+const API_BASE = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || "https://x8gsg80g8o8wo8w8ssw8kgsg.143.198.88.19.sslip.io";
 
 const filterLayerFill: FillLayer = {
   id: "district-boundary-fill",
@@ -42,11 +43,11 @@ const initialBlocks = [
     desiredPrice: 4.20,
     pickupWeeks: ["Week 42", "Week 43"],
     status: "funding", // funding or bidding
-    creator: "Leelim Poultry",
+    creator: "Leelim Poultry Enterprise",
     terms: "Delivery to Ipoh collection point weekly.",
     pledges: [
-      { farmerName: "Ahmad Poultry", amount: 15000, prefDate: "Week 42" },
-      { farmerName: "Hassan Enterprise", amount: 20000, prefDate: "Week 43" }
+      { farmerName: "Leelim Poultry Enterprise", amount: 15000, prefDate: "Week 42" },
+      { farmerName: "T&H Hightech Close House", amount: 20000, prefDate: "Week 43" }
     ],
     bids: [],
     markers: [{ lng: 100.46, lat: 5.01 }, { lng: 100.69, lat: 5.22 }]
@@ -63,11 +64,11 @@ const initialBlocks = [
     terms: "Delivery direct to processing plant.",
     pledges: [
       { farmerName: "DLH Farm Sdn. Bhd", amount: 60000, prefDate: "Week 44" },
-      { farmerName: "Wong Chicken", amount: 40000, prefDate: "Week 44" }
+      { farmerName: "Ng Kean Lee", amount: 40000, prefDate: "Week 44" }
     ],
     bids: [
-      { middlemanName: "Southern Perak Collector", bidPrice: 4.35, status: "pending" },
-      { middlemanName: "Ipoh Premium Poultry", bidPrice: 4.40, status: "pending" }
+      { middlemanName: "Taiping Farm", bidPrice: 4.35, status: "pending" },
+      { middlemanName: "Segari Poultry & Farm", bidPrice: 4.40, status: "pending" }
     ],
     markers: [{ lng: 100.66, lat: 4.29 }, { lng: 100.69, lat: 4.21 }]
   },
@@ -79,15 +80,15 @@ const initialBlocks = [
     desiredPrice: 4.40,
     pickupWeeks: ["Week 45"],
     status: "pending_signature", 
-    creator: "Amanah Poultry",
+    creator: "Ng Kean Lee",
     terms: "Standard Grade A Only, Farm-Gate Pickup",
     pledges: [
-      { farmerName: "Amanah Poultry", amount: 20000, prefDate: "Week 45" },
-      { farmerName: "Bakti Farms", amount: 20000, prefDate: "Week 45" }
+      { farmerName: "Ng Kean Lee", amount: 20000, prefDate: "Week 45" },
+      { farmerName: "T&H Hightech Close House", amount: 20000, prefDate: "Week 45" }
     ],
     bids: [
-      { middlemanName: "Klang Valley Distributors", bidPrice: 4.55, status: "won" },
-      { middlemanName: "Southern Perak Collector", bidPrice: 4.45, status: "lost" }
+      { middlemanName: "Segari Poultry & Farm", bidPrice: 4.55, status: "won" },
+      { middlemanName: "Taiping Farm", bidPrice: 4.45, status: "lost" }
     ],
     markers: [{ lng: 101.02, lat: 4.00 }, { lng: 100.95, lat: 3.98 }]
   }
@@ -100,6 +101,7 @@ const ContractBuilder = () => {
   const [blocks, setBlocks] = useState(initialBlocks);
   const [selectedBlock, setSelectedBlock] = useState<any>(initialBlocks[0]);
   const detailsRef = useRef<HTMLDivElement>(null);
+  const hasLoadedRef = useRef(false);
   const baseDate = useMemo(() => {
     const parsed = targetDate ? parseISO(targetDate) : new Date();
     return isValid(parsed) ? new Date(parsed.setHours(0, 0, 0, 0)) : new Date(new Date().setHours(0, 0, 0, 0));
@@ -119,6 +121,41 @@ const ContractBuilder = () => {
   // Bid Form State
   const [bidPrice, setBidPrice] = useState("");
 
+  const fetchBlocks = async () => {
+    try {
+      const response = await fetch(`${API_BASE}/contracts/blocks`);
+      if (!response.ok) {
+        throw new Error("Failed to load blocks");
+      }
+      const data = await response.json();
+      const nextBlocks = Array.isArray(data.blocks) ? data.blocks : [];
+      const resolvedBlocks = nextBlocks.length ? nextBlocks : initialBlocks;
+      setBlocks(resolvedBlocks);
+
+      if (!hasLoadedRef.current) {
+        hasLoadedRef.current = true;
+        setSelectedBlock(resolvedBlocks[0] || null);
+        return;
+      }
+
+      if (selectedBlock?.id) {
+        const updated = resolvedBlocks.find((block: any) => block.id === selectedBlock.id);
+        setSelectedBlock(updated || null);
+      }
+    } catch (error) {
+      console.error(error);
+      if (!hasLoadedRef.current) {
+        hasLoadedRef.current = true;
+        setSelectedBlock(initialBlocks[0] || null);
+      }
+      setBlocks(initialBlocks);
+    }
+  };
+
+  useEffect(() => {
+    fetchBlocks();
+  }, []);
+
   const handleSelectBlock = (block: any) => {
     setSelectedBlock(block);
     setTimeout(() => {
@@ -126,53 +163,67 @@ const ContractBuilder = () => {
     }, 100);
   };
 
-  const handlePledge = () => {
+  const handlePledge = async () => {
     if (!pledgeDate) return alert("Please pick a pledge date.");
+    if (!selectedBlock) return;
     const formattedPledgeDate = format(pledgeDate, "PPP");
-    const updatedBlocks = blocks.map(b => {
-      if (b.id === selectedBlock.id) {
-        const newVol = b.currentVolume + Number(pledgeAmount);
-        return {
-          ...b,
-          currentVolume: newVol,
-          status: newVol >= b.targetVolume ? "bidding" : "funding",
-          pledges: [...b.pledges, { farmerName: activePersona.name, amount: Number(pledgeAmount), prefDate: formattedPledgeDate }]
-        };
+    try {
+      const response = await fetch(`${API_BASE}/contracts/pledges`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          block_id: selectedBlock.id,
+          farmer_name: activePersona.name,
+          amount: Number(pledgeAmount),
+          pref_date: formattedPledgeDate,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error("Failed to save pledge");
       }
-      return b;
-    });
-    setBlocks(updatedBlocks);
-    setSelectedBlock(null);
-    setPledgeAmount(5000);
-    setPledgeDate(undefined);
+      await fetchBlocks();
+      setSelectedBlock(null);
+      setPledgeAmount(5000);
+      setPledgeDate(undefined);
+    } catch (error) {
+      console.error(error);
+      alert("Unable to save pledge right now.");
+    }
   };
 
-  const handleCreateBlock = () => {
+  const handleCreateBlock = async () => {
     if (!newDate) return alert("Please select a date.");
     const formattedWeek = `Week ${format(newDate, "w")} (${format(newDate, "MMM d")})`;
-    
-    const newBlock = {
-      id: `block-${Date.now()}`,
-      districts: [activePersona.district],
-      targetVolume: newTargetVolume,
-      currentVolume: myPledgeVolume,
-      desiredPrice: newPrice,
-      pickupWeeks: [formattedWeek],
-      status: myPledgeVolume >= newTargetVolume ? "bidding" : "funding",
-      creator: activePersona.name,
-      terms: newTerm,
-      pledges: [
-        { farmerName: activePersona.name, amount: myPledgeVolume, prefDate: formattedWeek }
-      ],
-      bids: [],
-      markers: [{ lng: 100.5, lat: 4.5 }] // default approx
-    };
-    setBlocks([newBlock, ...blocks]);
-    // Reset to defaults
-    setNewTargetVolume(50000);
-    setMyPledgeVolume(10000);
-    setNewPrice(4.20);
-    setNewDate(new Date());
+    try {
+      const response = await fetch(`${API_BASE}/contracts/blocks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          districts: [activePersona.district],
+          target_volume: newTargetVolume,
+          current_volume: myPledgeVolume,
+          desired_price: newPrice,
+          pickup_weeks: [formattedWeek],
+          creator: activePersona.name,
+          terms: newTerm,
+          markers: [{ lng: 100.5, lat: 4.5 }],
+          pledges: [
+            { farmer_name: activePersona.name, amount: myPledgeVolume, pref_date: formattedWeek },
+          ],
+        }),
+      });
+      if (!response.ok) {
+        throw new Error("Failed to create block");
+      }
+      await fetchBlocks();
+      setNewTargetVolume(50000);
+      setMyPledgeVolume(10000);
+      setNewPrice(4.20);
+      setNewDate(new Date());
+    } catch (error) {
+      console.error(error);
+      alert("Unable to publish the block right now.");
+    }
   };
 
   const generateBlockName = (block: any) => {
@@ -180,19 +231,29 @@ const ContractBuilder = () => {
     return `${uniqueFarmers.join(", ")} - ${block.districts.join(" & ")}`;
   };
 
-  const handleBid = () => {
-    const updatedBlocks = blocks.map(b => {
-      if (b.id === selectedBlock.id) {
-        return {
-          ...b,
-          bids: [...b.bids, { middlemanName: activePersona.name, bidPrice: Number(bidPrice), status: "pending" }]
-        };
+  const handleBid = async () => {
+    if (!selectedBlock) return;
+    try {
+      const response = await fetch(`${API_BASE}/contracts/bids`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          block_id: selectedBlock.id,
+          middleman_name: activePersona.name,
+          bid_price: Number(bidPrice),
+          status: "pending",
+        }),
+      });
+      if (!response.ok) {
+        throw new Error("Failed to save bid");
       }
-      return b;
-    });
-    setBlocks(updatedBlocks);
-    setSelectedBlock(null);
-    setBidPrice("");
+      await fetchBlocks();
+      setSelectedBlock(null);
+      setBidPrice("");
+    } catch (error) {
+      console.error(error);
+      alert("Unable to submit the bid right now.");
+    }
   };
 
   const districtFilter = useMemo(() => {
