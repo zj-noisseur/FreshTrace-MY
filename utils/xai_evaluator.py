@@ -25,7 +25,7 @@ class XaiEvaluator:
             "1) Explicitly state how accurate the prediction was compared to reality based on the pre-calculated math. "
             "2) Explain WHY the actual price moved the way it did by directly correlating the error/trend to the 'Reality 8-Week News Summary'. "
             "3) Conclude on whether the AI missed a sudden market shift that occurred during the 8 weeks. "
-            "Limit the response to a single, dense paragraph (maximum 6 sentences)."
+            "Limit the response to a single, dense paragraph and keep it under ~90 words, ending with a complete sentence."
         )
         
         # Format the forecast and ground truth securely

@@ -1,3 +1,8 @@
 .api.py.swp
 .nixpacks/
-docker-compose.yaml﻿
+docker-compose.yaml
+node_modules/
+__pycache__/
+*.pyc
+utils/__pycache__/
+utils/cloud_ready/__pycache__/
