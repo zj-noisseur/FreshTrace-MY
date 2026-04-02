@@ -140,6 +140,17 @@ def _init_contract_tables():
             with conn.cursor() as cur:
                 cur.execute(
                     """
+                    create table if not exists personas (
+                        id uuid primary key,
+                        name text unique not null,
+                        role text not null,
+                        district text,
+                        created_at timestamptz default now()
+                    )
+                    """
+                )
+                cur.execute(
+                    """
                     create table if not exists contract_blocks (
                         id text primary key,
                         districts jsonb not null,
@@ -179,66 +190,68 @@ def _init_contract_tables():
                     )
                     """
                 )
-                cur.execute("select count(*) from contract_blocks")
-                has_rows = cur.fetchone()[0] > 0
-                if not has_rows:
-                    for block in CONTRACT_SEED_BLOCKS:
-                        cur.execute(
-                            """
-                            insert into contract_blocks
-                                (id, districts, target_volume, current_volume, desired_price, pickup_weeks,
-                                 status, creator, terms, markers)
-                            values
-                                (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                            """
-                            ,
-                            (
-                                block["id"],
-                                Json(block["districts"]),
-                                block["target_volume"],
-                                block["current_volume"],
-                                block["desired_price"],
-                                Json(block["pickup_weeks"]),
-                                block["status"],
-                                block["creator"],
-                                block["terms"],
-                                Json(block["markers"]),
-                            ),
-                        )
-                        for pledge in block.get("pledges", []):
+                should_seed = os.getenv("SEED_CONTRACTS", "false").lower() == "true"
+                if should_seed:
+                    cur.execute("select count(*) from contract_blocks")
+                    has_rows = cur.fetchone()[0] > 0
+                    if not has_rows:
+                        for block in CONTRACT_SEED_BLOCKS:
                             cur.execute(
                                 """
-                                insert into contract_pledges
-                                    (id, block_id, farmer_name, amount, pref_date)
+                                insert into contract_blocks
+                                    (id, districts, target_volume, current_volume, desired_price, pickup_weeks,
+                                     status, creator, terms, markers)
                                 values
-                                    (%s, %s, %s, %s, %s)
+                                    (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                                 """
                                 ,
                                 (
-                                    uuid4(),
                                     block["id"],
-                                    pledge["farmer_name"],
-                                    pledge["amount"],
-                                    pledge["pref_date"],
+                                    Json(block["districts"]),
+                                    block["target_volume"],
+                                    block["current_volume"],
+                                    block["desired_price"],
+                                    Json(block["pickup_weeks"]),
+                                    block["status"],
+                                    block["creator"],
+                                    block["terms"],
+                                    Json(block["markers"]),
                                 ),
                             )
-                        for bid in block.get("bids", []):
-                            cur.execute(
-                                """
-                                insert into contract_bids
-                                    (id, block_id, middleman_name, bid_price, status)
-                                values
-                                    (%s, %s, %s, %s, %s)
-                                """
-                                ,
-                                (
-                                    uuid4(),
-                                    block["id"],
-                                    bid["middleman_name"],
-                                    bid["bid_price"],
-                                    bid["status"],
-                                ),
-                            )
+                            for pledge in block.get("pledges", []):
+                                cur.execute(
+                                    """
+                                    insert into contract_pledges
+                                        (id, block_id, farmer_name, amount, pref_date)
+                                    values
+                                        (%s, %s, %s, %s, %s)
+                                    """
+                                    ,
+                                    (
+                                        uuid4(),
+                                        block["id"],
+                                        pledge["farmer_name"],
+                                        pledge["amount"],
+                                        pledge["pref_date"],
+                                    ),
+                                )
+                            for bid in block.get("bids", []):
+                                cur.execute(
+                                    """
+                                    insert into contract_bids
+                                        (id, block_id, middleman_name, bid_price, status)
+                                    values
+                                        (%s, %s, %s, %s, %s)
+                                    """
+                                    ,
+                                    (
+                                        uuid4(),
+                                        block["id"],
+                                        bid["middleman_name"],
+                                        bid["bid_price"],
+                                        bid["status"],
+                                    ),
+                                )
     finally:
         conn.close()
 
@@ -263,6 +276,12 @@ class BidInput(BaseModel):
     middleman_name: str
     bid_price: float
     status: Optional[str] = "pending"
+
+
+class PersonaCreate(BaseModel):
+    name: str
+    role: str
+    district: Optional[str] = None
 
 
 class BlockCreate(BaseModel):
@@ -347,6 +366,24 @@ def _fetch_contract_blocks() -> List[dict]:
             )
 
         return [_format_block(row, pledges_by_block, bids_by_block) for row in blocks]
+    finally:
+        conn.close()
+
+
+def _require_persona(name: str, role: str) -> None:
+    conn = _get_db_connection()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "select 1 from personas where name = %s and role = %s",
+                    (name, role),
+                )
+                if not cur.fetchone():
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Persona '{name}' with role '{role}' does not exist.",
+                    )
     finally:
         conn.close()
 
@@ -578,8 +615,44 @@ def list_contract_blocks():
     return {"blocks": _fetch_contract_blocks()}
 
 
+@app.get("/personas")
+def list_personas():
+    conn = _get_db_connection()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("select name, role, district, created_at from personas order by created_at desc")
+                rows = cur.fetchall()
+        return {"personas": rows}
+    finally:
+        conn.close()
+
+
+@app.post("/personas")
+def create_persona(payload: PersonaCreate):
+    conn = _get_db_connection()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute(
+                    """
+                    insert into personas (id, name, role, district)
+                    values (%s, %s, %s, %s)
+                    on conflict (name)
+                    do update set role = excluded.role, district = excluded.district
+                    returning name, role, district
+                    """,
+                    (uuid4(), payload.name, payload.role, payload.district),
+                )
+                row = cur.fetchone()
+        return {"persona": row}
+    finally:
+        conn.close()
+
+
 @app.post("/contracts/blocks")
 def create_contract_block(payload: BlockCreate):
+    _require_persona(payload.creator, "farmer")
     block_id = f"block-{uuid4().hex[:8]}"
     pledges = payload.pledges or []
     current_volume = payload.current_volume
@@ -637,6 +710,7 @@ def create_contract_block(payload: BlockCreate):
 
 @app.post("/contracts/pledges")
 def create_contract_pledge(payload: PledgeCreate):
+    _require_persona(payload.farmer_name, "farmer")
     conn = _get_db_connection()
     try:
         with conn:
@@ -680,6 +754,7 @@ def create_contract_pledge(payload: PledgeCreate):
 
 @app.post("/contracts/bids")
 def create_contract_bid(payload: BidCreate):
+    _require_persona(payload.middleman_name, "middleman")
     conn = _get_db_connection()
     try:
         with conn:
