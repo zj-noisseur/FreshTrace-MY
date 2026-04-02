@@ -16,9 +16,11 @@ from psycopg2.extras import Json, RealDictCursor
 try:
     from utils.news_fetcher import AgenticNewsFetcher
     from utils.xai_evaluator import XaiEvaluator
+    from utils.cloud_ready.news_summarizer import summarize_news_blurb
 except ImportError:
     AgenticNewsFetcher = None
     XaiEvaluator = None
+    summarize_news_blurb = None
 
 app = FastAPI(
     title="PutraHack Poultry Forecast API",
@@ -289,6 +291,11 @@ class BidCreate(BaseModel):
     status: Optional[str] = "pending"
 
 
+class NewsSummaryRequest(BaseModel):
+    title: str
+    content: Optional[str] = ""
+
+
 def _format_block(row: dict, pledges_by_block: dict, bids_by_block: dict) -> dict:
     block_id = row["id"]
     return {
@@ -342,6 +349,14 @@ def _fetch_contract_blocks() -> List[dict]:
         return [_format_block(row, pledges_by_block, bids_by_block) for row in blocks]
     finally:
         conn.close()
+
+
+@app.post("/api/summarize-news")
+def summarize_news(payload: NewsSummaryRequest):
+    if summarize_news_blurb is None:
+        raise HTTPException(status_code=500, detail="News summarizer is unavailable.")
+    summary = summarize_news_blurb(payload.title, payload.content or "")
+    return {"summary": summary}
 
 
 def _apply_feed_shock(covariates: dict, multiplier: float) -> dict:
