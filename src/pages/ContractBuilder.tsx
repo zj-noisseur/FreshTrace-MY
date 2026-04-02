@@ -33,73 +33,14 @@ const filterLayerLine: LineLayer = {
   paint: { "line-color": "#e11d48", "line-width": 2, "line-dasharray": [2, 2] }
 };
 
-// MOCK DATA
-const initialBlocks = [
-  {
-    id: "block-a",
-    districts: ["Kerian", "Selama"],
-    targetVolume: 50000,
-    currentVolume: 35000,
-    desiredPrice: 4.20,
-    pickupWeeks: ["Week 42", "Week 43"],
-    status: "funding", // funding or bidding
-    creator: "Leelim Poultry Enterprise",
-    terms: "Delivery to Ipoh collection point weekly.",
-    pledges: [
-      { farmerName: "Leelim Poultry Enterprise", amount: 15000, prefDate: "Week 42" },
-      { farmerName: "T&H Hightech Close House", amount: 20000, prefDate: "Week 43" }
-    ],
-    bids: [],
-    markers: [{ lng: 100.46, lat: 5.01 }, { lng: 100.69, lat: 5.22 }]
-  },
-  {
-    id: "block-b",
-    districts: ["Manjung"],
-    targetVolume: 100000,
-    currentVolume: 100000,
-    desiredPrice: 4.30,
-    pickupWeeks: ["Week 44"],
-    status: "bidding", 
-    creator: "DLH Farm Sdn. Bhd",
-    terms: "Delivery direct to processing plant.",
-    pledges: [
-      { farmerName: "DLH Farm Sdn. Bhd", amount: 60000, prefDate: "Week 44" },
-      { farmerName: "Ng Kean Lee", amount: 40000, prefDate: "Week 44" }
-    ],
-    bids: [
-      { middlemanName: "Taiping Farm", bidPrice: 4.35, status: "pending" },
-      { middlemanName: "Segari Poultry & Farm", bidPrice: 4.40, status: "pending" }
-    ],
-    markers: [{ lng: 100.66, lat: 4.29 }, { lng: 100.69, lat: 4.21 }]
-  },
-  {
-    id: "block-c",
-    districts: ["Hilir Perak"],
-    targetVolume: 40000,
-    currentVolume: 40000,
-    desiredPrice: 4.40,
-    pickupWeeks: ["Week 45"],
-    status: "pending_signature", 
-    creator: "Ng Kean Lee",
-    terms: "Standard Grade A Only, Farm-Gate Pickup",
-    pledges: [
-      { farmerName: "Ng Kean Lee", amount: 20000, prefDate: "Week 45" },
-      { farmerName: "T&H Hightech Close House", amount: 20000, prefDate: "Week 45" }
-    ],
-    bids: [
-      { middlemanName: "Segari Poultry & Farm", bidPrice: 4.55, status: "won" },
-      { middlemanName: "Taiping Farm", bidPrice: 4.45, status: "lost" }
-    ],
-    markers: [{ lng: 101.02, lat: 4.00 }, { lng: 100.95, lat: 3.98 }]
-  }
-];
+const initialBlocks: any[] = [];
 
 const ContractBuilder = () => {
   const { activePersona, targetDate } = usePersona();
   const isFarmer = activePersona.role === "farmer";
 
   const [blocks, setBlocks] = useState(initialBlocks);
-  const [selectedBlock, setSelectedBlock] = useState<any>(initialBlocks[0]);
+  const [selectedBlock, setSelectedBlock] = useState<any>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
   const hasLoadedRef = useRef(false);
   const baseDate = useMemo(() => {
@@ -129,26 +70,25 @@ const ContractBuilder = () => {
       }
       const data = await response.json();
       const nextBlocks = Array.isArray(data.blocks) ? data.blocks : [];
-      const resolvedBlocks = nextBlocks.length ? nextBlocks : initialBlocks;
-      setBlocks(resolvedBlocks);
+      setBlocks(nextBlocks);
 
       if (!hasLoadedRef.current) {
         hasLoadedRef.current = true;
-        setSelectedBlock(resolvedBlocks[0] || null);
+        setSelectedBlock(nextBlocks[0] || null);
         return;
       }
 
       if (selectedBlock?.id) {
-        const updated = resolvedBlocks.find((block: any) => block.id === selectedBlock.id);
+        const updated = nextBlocks.find((block: any) => block.id === selectedBlock.id);
         setSelectedBlock(updated || null);
       }
     } catch (error) {
       console.error(error);
       if (!hasLoadedRef.current) {
         hasLoadedRef.current = true;
-        setSelectedBlock(initialBlocks[0] || null);
+        setSelectedBlock(null);
       }
-      setBlocks(initialBlocks);
+      setBlocks([]);
     }
   };
 
