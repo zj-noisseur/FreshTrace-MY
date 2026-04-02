@@ -38,8 +38,25 @@ const {
   const [priceData, setPriceData] = useState(defaultPriceData);
   const [newsInsights, setNewsInsights] = useState(reasons);
   const [llmEvaluation, setLlmEvaluation] = useState<string | null>(null);
+  const [llmEvaluationBullets, setLlmEvaluationBullets] = useState<string | null>(null);
   const [insightMode, setInsightMode] = useState<"prediction" | "backtest">("prediction");
   const [isInsightsLoading, setIsInsightsLoading] = useState(false);
+  const [analysisView, setAnalysisView] = useState<"paragraph" | "bullets">("paragraph");
+
+  const getAnalysisBullets = (text: string) => {
+    if (!text) return [];
+    const explicitBullets = text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith("- "))
+      .map((line) => line.replace(/^-\s+/, ""));
+    if (explicitBullets.length > 0) return explicitBullets;
+
+    return text
+      .split(/(?<=[.!?])\s+/)
+      .map((sentence) => sentence.trim())
+      .filter((sentence) => sentence.length > 0);
+  };
 
   // When component mounts or marketData changes, sync local state
   useEffect(() => {
@@ -69,6 +86,9 @@ const {
 
         if (marketData.xai_strategic_evaluation) {
           setLlmEvaluation(marketData.xai_strategic_evaluation);
+        }
+        if (marketData.xai_strategic_evaluation_bullets) {
+          setLlmEvaluationBullets(marketData.xai_strategic_evaluation_bullets);
         }
 
         if (marketData.agentic_prior_news || marketData.agentic_reality_news) {
@@ -258,12 +278,36 @@ const {
         
         {llmEvaluation && (
           <div className="mb-6 p-4 rounded-storybook bg-primary/10 border-2 border-primary/20">
-            <h3 className="font-bold mb-2 flex items-center gap-2">
-              <span>🤖</span> AI Market Analysis
-            </h3>
-            <p className="text-sm font-medium leading-relaxed">
-              {llmEvaluation}
-            </p>
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-2">
+              <h3 className="font-bold flex items-center gap-2">
+                <span>🤖</span> AI Market Analysis
+              </h3>
+              <div className="flex bg-background border-2 border-foreground/20 rounded-xl p-1">
+                <button
+                  onClick={() => setAnalysisView("paragraph")}
+                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all ${analysisView === "paragraph" ? "bg-primary text-primary-foreground shadow-sm" : "hover:bg-foreground/5 text-foreground/70"}`}
+                >
+                  Full Paragraph
+                </button>
+                <button
+                  onClick={() => setAnalysisView("bullets")}
+                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all ${analysisView === "bullets" ? "bg-primary text-primary-foreground shadow-sm" : "hover:bg-foreground/5 text-foreground/70"}`}
+                >
+                  Bullet Summary
+                </button>
+              </div>
+            </div>
+            {analysisView === "paragraph" ? (
+              <p className="text-sm font-medium leading-relaxed whitespace-pre-line">
+                {llmEvaluation}
+              </p>
+            ) : (
+              <ul className="text-sm font-medium leading-relaxed list-disc pl-5 space-y-1">
+                {getAnalysisBullets(llmEvaluationBullets || llmEvaluation).map((sentence, idx) => (
+                  <li key={idx}>{sentence}</li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
 
