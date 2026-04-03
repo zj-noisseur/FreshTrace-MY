@@ -162,6 +162,42 @@ Once API is running:
 
 ---
 
+## 🧭 Architecture
+
+```mermaid
+flowchart LR
+  subgraph Frontend[Vite + React Frontend]
+    UI[AgriChain UI]
+  end
+
+  subgraph Backend[FastAPI Backend]
+    API[api.py]
+    Personas[Personas + Contracts]
+    Sim[Simulation Engine]
+    XAI[XAI Evaluator]
+    News[Agentic News Fetcher]
+    Models[AutoGluon Models]
+  end
+
+  subgraph Data[Data Stores]
+    DB[(Postgres)]
+    Dataset[(final_ml_dataset_weekly.csv)]
+    ModelStore[(AutogluonModels/)]
+  end
+
+  UI -->|REST| API
+  API --> DB
+  API --> Personas
+  API --> Sim
+  Sim --> Models
+  Sim --> Dataset
+  Sim --> XAI
+  XAI --> News
+  Models --> ModelStore
+```
+
+---
+
 ## 📝 License & Attribution
 
 AgriChain - Food Supply Chain Transparency Initiative
@@ -172,6 +208,6 @@ AgriChain - Food Supply Chain Transparency Initiative
 
 Meet the team DCSION3
 
-Tan Zhi Qi
-Wong Ruo Qing
-Yong Zi Jing
+- Tan Zhi Qi
+- Wong Ruo Qing
+- Yong Zi Jing
