@@ -1,0 +1,70 @@
+{
+  "mode": "prior",
+  "target_date": "2026-02-21",
+  "queries_used": [
+    "Malaysia chicken price",
+    "global soybean corn harvest",
+    "Malaysia USD MYR inflation"
+  ],
+  "window_start": "2026-01-24",
+  "window_end": "2026-02-21",
+  "articles_before_filter": 9,
+  "articles_after_filter": 9,
+  "llm_summary": "The Malaysian poultry market faces severe margin compression due",
+  "articles": [
+    {
+      "date": "2026-02-21",
+      "source": "https://www.youtube.com/watch?v=9rGjsAVNCnE",
+      "title": "Chicken to cost between RM10 and RM12 per kg after ceiling price ...",
+      "snippet": "... Malaysia Today is an independent, bi-lingual news portal with a focus on Malaysian current affairs. Subscribe to our channel - http://bit.ly ......"
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://indianriverguardian.com/sitemap.xml",
+      "title": "[XML] https://indianriverguardian.com/sitemap.xml",
+      "snippet": "Perfect as a marinade for chicken before you throw it on the grill. Toss chicken wings in Mo Sauce to go from \"meh\" to \"OMG.\" Great on seafood, pork, and so ......"
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://thefederal.com/sitemap/news-83-sitemap.xml",
+      "title": "[XML] news-83-sitemap.xml - The Federal",
+      "snippet": "... price-hike-india-west-asia-war-impact-233228]]></loc> <lastmod>2026-03-07T20 ... 2026/02/21/598165-amitshahinassam.webp</image:loc> </image:image> ......"
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://www.agriculture.com/partners-s-and-p-global-sees-us-2026-corn-plantings-at-95-2-million-acres-11929129",
+      "title": "S&P Global Sees U.S. 2026 Corn Plantings at 95.2 Million Acres",
+      "snippet": "S&P Global Energy projected that U.S. farmers would plant 95.2 million acres of corn in 2026 and 85.0 million acres of soybeans, ......"
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://www.reuters.com/world/us/us-farmers-sow-more-soybeans-2026-less-corn-usda-says-2026-02-19/",
+      "title": "US farmers to sow more soybeans in 2026, less corn, USDA says",
+      "snippet": "Assuming normal weather, the USDA forecast the 2026 U.S. corn harvest at 15.755 billion bushels and a soybean harvest of 4.450 billion bushels...."
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://www.pig333.com/latest_swine_news/usda-corn-and-soybean-projections-for-the-2025-2026-season-%E2%80%93-february_22205/",
+      "title": "USDA corn and soybean projections for the 2025/2026 season \u2013 February",
+      "snippet": "Global corn exports are forecast to increase 10.4% in this new season, consolidating 206.6 Mt. The United States would lead export activity with 83.8 Mt, up ......"
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://ringgitplus.com/en/blog/personal-finance-news/dosm-malaysia-inflation-slowed-to-1-4-in-february-2026.html",
+      "title": "DOSM: Malaysia Inflation Slowed To 1.4% In February 2026",
+      "snippet": "Grocery costs saw a smaller increase, with food at home rising just 0.3%, while eating out remained more expensive, with prices up 2.4%, ......"
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://www.focus-economics.com/countries/malaysia/news/inflation/malaysia-consumer-prices-23-02-2026-inflation-stabilizes-in-january/",
+      "title": "Malaysia Inflation January 2026 - FocusEconomics",
+      "snippet": "Malaysia: Inflation stabilizes in January. Latest reading: Consumer prices were up 1.6% on a year-on-year basis in January, following a 1.4% ......"
+    },
+    {
+      "date": "2026-02-21",
+      "source": "https://v2.dosm.gov.my/uploads/release-content/file_20260219090931.pdf",
+      "title": "[PDF] CONSUMER PRICE INDEX, JANUARY 2026",
+      "snippet": "Malaysia's inflation increased 1.6 per cent in January 2026 with the index points increased to 135.7 from 133.6 in the same month of the ......"
+    }
+  ]
+}
