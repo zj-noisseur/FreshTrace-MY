@@ -8,6 +8,9 @@ A cloud-ready backend system powered by Google Gemini LLM, designed for automate
 
 ## 🚀 Quick Start
 
+These instructions are for local setup only. For the running application, visit:
+https://agrichain-dcsion3.lovable.app/
+
 ### Prerequisites
 - Python 3.10+
 - Git
