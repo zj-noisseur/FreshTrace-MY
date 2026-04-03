@@ -170,6 +170,8 @@ AgriChain - Food Supply Chain Transparency Initiative
 
 ## 🤝 Team
 
-**Active Development**: Backend/AI pipeline development
-**Deployment**: Private infrastructure
-**Status**: Production-ready for MVPv1
+Meet the team DCSION3
+
+Tan Zhi Qi
+Wong Ruo Qing
+Yong Zi Jing
