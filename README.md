@@ -66,6 +66,16 @@ uvicorn backend.api:app --reload --port 3000
 
 The API will be available at `http://localhost:3000`
 
+### 5. Run the Frontend (Vite)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+The app will be available at `http://localhost:5173`.
+
 ---
 
 ## 📁 Project Structure
@@ -89,6 +99,10 @@ The API will be available at `http://localhost:3000`
 - **`backend/requirements.txt`** - Python dependencies
 - **`.env`** - Environment variables (API keys)
 - **`backend/.env.example`** - Environment template
+
+### Frontend
+- **`frontend/`** - Vite + React UI
+- **`frontend/package.json`** - Frontend dependencies
 
 ---
 
