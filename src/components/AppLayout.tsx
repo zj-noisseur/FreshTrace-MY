@@ -17,7 +17,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
               <SidebarTrigger className="shrink-0" />
               <div className="flex items-center gap-2 shrink-0">
                 <ChickenMascot className="w-8 h-8" />
-                <h1 className="font-handwriting text-xl font-bold hidden sm:block">Kampung Heroes</h1>
+                <h1 className="font-handwriting text-xl font-bold hidden sm:block">AgriChain</h1>
               </div>
             </div>
             

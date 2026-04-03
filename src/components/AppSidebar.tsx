@@ -32,7 +32,7 @@ export function AppSidebar() {
         {!collapsed && (
           <div className="flex flex-col items-center px-4 pb-4">
             <ChickenMascot className="w-16 h-16" mood="happy" />
-            <h2 className="font-handwriting text-xl font-bold mt-1">PutraHack</h2>
+            <h2 className="font-handwriting text-xl font-bold mt-1">AgriChain</h2>
           </div>
         )}
         <SidebarGroup>
