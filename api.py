@@ -330,6 +330,7 @@ class PledgeCreate(BaseModel):
     farmer_name: str
     amount: int
     pref_date: str
+    confirm_mismatch: Optional[bool] = False
 
 
 class BidCreate(BaseModel):
@@ -337,6 +338,7 @@ class BidCreate(BaseModel):
     middleman_name: str
     bid_price: float
     status: Optional[str] = "pending"
+    confirm_mismatch: Optional[bool] = False
 
 
 class NewsSummaryRequest(BaseModel):
@@ -415,6 +417,20 @@ def _require_persona(name: str, role: str) -> None:
                     )
     finally:
         conn.close()
+
+
+def _ensure_persona_and_get_district(cur, name: str, role: str) -> Optional[str]:
+    cur.execute(
+        "select district from personas where name = %s and role = %s",
+        (name, role),
+    )
+    row = cur.fetchone()
+    if not row:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Persona '{name}' with role '{role}' does not exist.",
+        )
+    return row[0]
 
 
 @app.post("/api/summarize-news")
@@ -681,7 +697,6 @@ def create_persona(payload: PersonaCreate):
 
 @app.post("/contracts/blocks")
 def create_contract_block(payload: BlockCreate):
-    _require_persona(payload.creator, "farmer")
     block_id = f"block-{uuid4().hex[:8]}"
     pledges = payload.pledges or []
     current_volume = payload.current_volume
@@ -693,6 +708,19 @@ def create_contract_block(payload: BlockCreate):
     try:
         with conn:
             with conn.cursor() as cur:
+                creator_district = _ensure_persona_and_get_district(cur, payload.creator, "farmer")
+                cur.execute(
+                    "select 1 from contract_blocks where creator = %s",
+                    (payload.creator,),
+                )
+                if cur.fetchone():
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"{payload.creator} already has a cooperative offer.",
+                    )
+                districts = list(payload.districts or [])
+                if creator_district and creator_district not in districts:
+                    districts.append(creator_district)
                 cur.execute(
                     """
                     insert into contract_blocks
@@ -704,7 +732,7 @@ def create_contract_block(payload: BlockCreate):
                     ,
                     (
                         block_id,
-                        Json(payload.districts),
+                        Json(districts),
                         payload.target_volume,
                         current_volume,
                         payload.desired_price,
@@ -740,22 +768,37 @@ def create_contract_block(payload: BlockCreate):
 @app.post("/contracts/pledges")
 def create_contract_pledge(payload: PledgeCreate):
     try:
-        _require_persona(payload.farmer_name, "farmer")
         conn = _get_db_connection()
         try:
             with conn:
                 with conn.cursor() as cur:
+                    farmer_district = _ensure_persona_and_get_district(cur, payload.farmer_name, "farmer")
                     cur.execute(
-                        "select target_volume, current_volume from contract_blocks where id = %s",
+                        "select target_volume, current_volume, districts from contract_blocks where id = %s",
                         (payload.block_id,),
                     )
                     row = cur.fetchone()
                     if not row:
                         raise HTTPException(status_code=404, detail="Block not found.")
 
-                    target_volume, current_volume = row
+                    target_volume, current_volume, districts = row
+                    districts = list(districts or [])
+                    if farmer_district and farmer_district not in districts and not payload.confirm_mismatch:
+                        raise HTTPException(
+                            status_code=409,
+                            detail=(
+                                f"Farmer district '{farmer_district}' is outside this block's districts. "
+                                "Confirm to proceed."
+                            ),
+                        )
                     new_volume = current_volume + payload.amount
                     status = "bidding" if new_volume >= target_volume else "funding"
+                    if farmer_district and farmer_district not in districts:
+                        districts.append(farmer_district)
+                        cur.execute(
+                            "update contract_blocks set districts = %s where id = %s",
+                            (Json(districts), payload.block_id),
+                        )
 
                     cur.execute(
                         "update contract_blocks set current_volume = %s, status = %s where id = %s",
@@ -790,18 +833,40 @@ def create_contract_pledge(payload: PledgeCreate):
 @app.post("/contracts/bids")
 def create_contract_bid(payload: BidCreate):
     try:
-        _require_persona(payload.middleman_name, "middleman")
         conn = _get_db_connection()
         try:
             with conn:
                 with conn.cursor() as cur:
+                    _ensure_persona_and_get_district(cur, payload.middleman_name, "middleman")
                     cur.execute(
-                        "select id from contract_blocks where id = %s",
+                        "select id, districts from contract_blocks where id = %s",
                         (payload.block_id,),
                     )
                     row = cur.fetchone()
                     if not row:
                         raise HTTPException(status_code=404, detail="Block not found.")
+
+                    _, districts = row
+                    middleman_district = _ensure_persona_and_get_district(cur, payload.middleman_name, "middleman")
+                    districts = list(districts or [])
+                    if middleman_district and middleman_district not in districts and not payload.confirm_mismatch:
+                        raise HTTPException(
+                            status_code=409,
+                            detail=(
+                                f"Middleman district '{middleman_district}' is outside this block's districts. "
+                                "Confirm to proceed."
+                            ),
+                        )
+
+                    cur.execute(
+                        "select 1 from contract_bids where block_id = %s and middleman_name = %s",
+                        (payload.block_id, payload.middleman_name),
+                    )
+                    if cur.fetchone():
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"{payload.middleman_name} already placed a bid for this block.",
+                        )
 
                     cur.execute(
                         """
