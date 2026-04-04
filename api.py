@@ -739,46 +739,52 @@ def create_contract_block(payload: BlockCreate):
 
 @app.post("/contracts/pledges")
 def create_contract_pledge(payload: PledgeCreate):
-    _require_persona(payload.farmer_name, "farmer")
-    conn = _get_db_connection()
     try:
-        with conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "select target_volume, current_volume from contract_blocks where id = %s",
-                    (payload.block_id,),
-                )
-                row = cur.fetchone()
-                if not row:
-                    raise HTTPException(status_code=404, detail="Block not found.")
+        _require_persona(payload.farmer_name, "farmer")
+        conn = _get_db_connection()
+        try:
+            with conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "select target_volume, current_volume from contract_blocks where id = %s",
+                        (payload.block_id,),
+                    )
+                    row = cur.fetchone()
+                    if not row:
+                        raise HTTPException(status_code=404, detail="Block not found.")
 
-                target_volume, current_volume = row
-                new_volume = current_volume + payload.amount
-                status = "bidding" if new_volume >= target_volume else "funding"
+                    target_volume, current_volume = row
+                    new_volume = current_volume + payload.amount
+                    status = "bidding" if new_volume >= target_volume else "funding"
 
-                cur.execute(
-                    "update contract_blocks set current_volume = %s, status = %s where id = %s",
-                    (new_volume, status, payload.block_id),
-                )
-                cur.execute(
-                    """
-                    insert into contract_pledges
-                        (id, block_id, farmer_name, amount, pref_date)
-                    values
-                        (%s, %s, %s, %s, %s)
-                    """
-                    ,
-                    (
-                        uuid4(),
-                        payload.block_id,
-                        payload.farmer_name,
-                        payload.amount,
-                        payload.pref_date,
-                    ),
-                )
-        return {"status": "ok"}
-    finally:
-        conn.close()
+                    cur.execute(
+                        "update contract_blocks set current_volume = %s, status = %s where id = %s",
+                        (new_volume, status, payload.block_id),
+                    )
+                    cur.execute(
+                        """
+                        insert into contract_pledges
+                            (id, block_id, farmer_name, amount, pref_date)
+                        values
+                            (%s, %s, %s, %s, %s)
+                        """
+                        ,
+                        (
+                            str(uuid4()), # cast to str to be safe
+                            payload.block_id,
+                            payload.farmer_name,
+                            payload.amount,
+                            payload.pref_date,
+                        ),
+                    )
+            return {"status": "ok"}
+        finally:
+            conn.close()
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error in create_contract_pledge: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/contracts/bids")
