@@ -205,6 +205,26 @@ def _init_contract_tables():
                     )
                     """
                 )
+                cur.execute(
+                    """
+                    create table if not exists market_insights_cache (
+                        id uuid primary key,
+                        target_date date not null,
+                        mode text not null,
+                        market_context_hash text not null,
+                        market_context text not null,
+                        summary text not null,
+                        raw_payload jsonb,
+                        created_at timestamptz default now()
+                    )
+                    """
+                )
+                cur.execute(
+                    """
+                    create unique index if not exists market_insights_cache_key
+                    on market_insights_cache (target_date, mode, market_context_hash)
+                    """
+                )
                 should_seed_personas = os.getenv("SEED_PERSONAS", "true").lower() == "true"
                 if should_seed_personas:
                     cur.execute("select count(*) from personas")

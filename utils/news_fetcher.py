@@ -2,11 +2,16 @@ import os
 import requests
 import json
 import re
+import hashlib
 from datetime import datetime, timedelta
-from typing import List, Dict
+from typing import List, Dict, Optional
+from uuid import uuid4
 from pydantic import BaseModel, Field
 from utils.cloud_ready.gemini_client import GeminiClient
 from dotenv import load_dotenv; load_dotenv()
+
+import psycopg2
+from psycopg2.extras import Json, RealDictCursor
 
 # We define the strict Pydantic model for our structured LLM output
 class SearchQueries(BaseModel):
@@ -263,6 +268,91 @@ class AgenticNewsFetcher:
         return matches >= 2
 
 
+    def _get_db_connection(self):
+        db_url = os.getenv("DATABASE_URL")
+        if not db_url:
+            return None
+        try:
+            return psycopg2.connect(db_url)
+        except Exception as e:
+            print(f"[AgenticNewsFetcher] Cache DB connection failed: {e}")
+            return None
+
+    def _hash_market_context(self, market_context: str) -> str:
+        return hashlib.sha256(market_context.encode("utf-8")).hexdigest()
+
+    def _load_cached_context(self, target_date: str, mode: str, market_context_hash: str) -> Optional[Dict]:
+        conn = self._get_db_connection()
+        if not conn:
+            return None
+        try:
+            with conn:
+                with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                    cur.execute(
+                        """
+                        select summary, raw_payload
+                        from market_insights_cache
+                        where target_date = %s and mode = %s and market_context_hash = %s
+                        order by created_at desc
+                        limit 1
+                        """,
+                        (target_date, mode, market_context_hash),
+                    )
+                    row = cur.fetchone()
+            if not row:
+                return None
+            if row.get("raw_payload"):
+                return row["raw_payload"]
+            return {
+                "mode": mode,
+                "target_date": target_date,
+                "queries_used": self.FIXED_QUERIES,
+                "llm_summary": row.get("summary"),
+                "articles": [],
+            }
+        except Exception as e:
+            print(f"[AgenticNewsFetcher] Cache read failed: {e}")
+            return None
+        finally:
+            conn.close()
+
+    def _store_cached_context(self, target_date: str, mode: str, market_context: str, payload: Dict) -> None:
+        conn = self._get_db_connection()
+        if not conn:
+            return
+        try:
+            market_context_hash = self._hash_market_context(market_context)
+            with conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        insert into market_insights_cache
+                            (id, target_date, mode, market_context_hash, market_context, summary, raw_payload)
+                        values
+                            (%s, %s, %s, %s, %s, %s, %s)
+                        on conflict (target_date, mode, market_context_hash)
+                        do update set
+                            market_context = excluded.market_context,
+                            summary = excluded.summary,
+                            raw_payload = excluded.raw_payload,
+                            created_at = now()
+                        """,
+                        (
+                            uuid4(),
+                            target_date,
+                            mode,
+                            market_context_hash,
+                            market_context,
+                            payload.get("llm_summary", ""),
+                            Json(payload),
+                        ),
+                    )
+        except Exception as e:
+            print(f"[AgenticNewsFetcher] Cache write failed: {e}")
+        finally:
+            conn.close()
+
+
     def _normalize_date(self, raw_date) -> str | None:
         """Best-effort normalization to YYYY-MM-DD."""
         if not raw_date:
@@ -299,6 +389,12 @@ class AgenticNewsFetcher:
         The master entry point for the backtesting API.
         Generates dynamic queries, then fetches the news.
         """
+        market_context_hash = self._hash_market_context(market_context)
+        cached = self._load_cached_context(target_date, mode, market_context_hash)
+        if cached:
+            cached["cache_hit"] = True
+            return cached
+
         target_dt = datetime.strptime(target_date, "%Y-%m-%d")
         
         if mode == "prior":
@@ -341,8 +437,8 @@ class AgenticNewsFetcher:
         )
 
         summary = self.summarize_news(all_articles, market_context)
-            
-        return {
+
+        payload = {
             "mode": mode,
             "target_date": target_date,
             "queries_used": dynamic_queries,
@@ -353,6 +449,10 @@ class AgenticNewsFetcher:
             "llm_summary": summary,
             "articles": all_articles
         }
+
+        self._store_cached_context(target_date, mode, market_context, payload)
+        payload["cache_hit"] = False
+        return payload
 
     def _generate_mock_news(self, start_date: str, end_date: str, query: str) -> List[Dict]:
         """Fallback for development without spending API credits."""
