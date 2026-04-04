@@ -1,7 +1,11 @@
 import os
 import glob
+import json
+from io import BytesIO
+from pathlib import Path
 import pandas as pd
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from autogluon.timeseries import TimeSeriesDataFrame, TimeSeriesPredictor
@@ -11,6 +15,10 @@ from uuid import uuid4
 
 import psycopg2
 from psycopg2.extras import Json, RealDictCursor
+from reportlab.lib.pagesizes import A4
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib import colors
 
 # Import our agentic backtesting news fetcher
 try:
@@ -27,6 +35,8 @@ app = FastAPI(
     description="API for time-series forecasting of weekly ex-farm chicken prices using AutoGluon.",
     version="1.0.0"
 )
+
+FARM_DATA_PATH = os.getenv("FARM_DATA_PATH", "src/data/farms.json")
 
 # Configure CORS to allow requests from Lovable and other frontends
 app.add_middleware(
@@ -146,6 +156,152 @@ def _get_db_connection():
     if not db_url:
         raise HTTPException(status_code=500, detail="DATABASE_URL is not set.")
     return psycopg2.connect(db_url)
+
+
+def _load_farm_addresses() -> dict:
+    path = Path(FARM_DATA_PATH)
+    if not path.exists():
+        return {}
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except Exception:
+        return {}
+
+    addresses = {}
+    for entry in data:
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("Farm Name") or entry.get("FarmName") or entry.get("name") or entry.get("Name")
+        address = (
+            entry.get("Address")
+            or entry.get("Farm Address")
+            or entry.get("Location")
+            or entry.get("Address 1")
+        )
+        if name:
+            addresses[str(name).strip()] = str(address or "").strip()
+    return addresses
+
+
+def _get_contract_block_data(block_id: str) -> dict:
+    conn = _get_db_connection()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("select * from contract_blocks where id = %s", (block_id,))
+                block = cur.fetchone()
+                if not block:
+                    raise HTTPException(status_code=404, detail="Block not found.")
+
+                cur.execute("select * from contract_pledges where block_id = %s", (block_id,))
+                pledges = cur.fetchall()
+
+                cur.execute("select * from contract_bids where block_id = %s", (block_id,))
+                bids = cur.fetchall()
+
+                cur.execute(
+                    """
+                    select signer_name, role, signed_at
+                    from contract_signatures
+                    where block_id = %s
+                    order by signed_at asc
+                    """,
+                    (block_id,),
+                )
+                signatures = cur.fetchall()
+    finally:
+        conn.close()
+
+    return {
+        "block": block,
+        "pledges": pledges,
+        "bids": bids,
+        "signatures": signatures,
+    }
+
+
+def _build_contract_pdf(block: dict, pledges: list, bids: list, signatures: list) -> BytesIO:
+    styles = getSampleStyleSheet()
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4)
+
+    winning_bid = next((bid for bid in bids if bid.get("status") == "won"), None)
+    winning_price = winning_bid.get("bid_price") if winning_bid else None
+    winning_middleman = winning_bid.get("middleman_name") if winning_bid else ""
+
+    addresses = _load_farm_addresses()
+    elements = [
+        Paragraph("<b>COOPERATIVE CONTRACT SUMMARY</b>", styles["Title"]),
+        Spacer(1, 10),
+        Paragraph(f"<b>Contract ID:</b> {block.get('id')}", styles["Normal"]),
+        Paragraph(f"<b>Status:</b> {block.get('status')}", styles["Normal"]),
+        Paragraph(f"<b>Districts:</b> {', '.join(block.get('districts') or [])}", styles["Normal"]),
+        Paragraph(f"<b>Pickup Weeks:</b> {', '.join(block.get('pickup_weeks') or [])}", styles["Normal"]),
+        Spacer(1, 10),
+        Paragraph(f"<b>Target Volume:</b> {block.get('target_volume')} kg", styles["Normal"]),
+        Paragraph(f"<b>Current Volume:</b> {block.get('current_volume')} kg", styles["Normal"]),
+        Paragraph(f"<b>Desired Price:</b> RM {block.get('desired_price')} / kg", styles["Normal"]),
+        Paragraph(
+            f"<b>Winning Price:</b> RM {winning_price} / kg" if winning_price is not None else "<b>Winning Price:</b> --",
+            styles["Normal"],
+        ),
+        Paragraph(f"<b>Winning Buyer:</b> {winning_middleman or '--'}", styles["Normal"]),
+        Spacer(1, 12),
+        Paragraph(f"<b>Terms:</b> {block.get('terms')}", styles["Normal"]),
+        Spacer(1, 16),
+        Paragraph("<b>Participating Farmers</b>", styles["Heading3"]),
+    ]
+
+    farmer_rows = [["Farmer", "Pledged (kg)", "Address"]]
+    for pledge in pledges:
+        farmer_name = pledge.get("farmer_name")
+        address = addresses.get(farmer_name, "Address unavailable")
+        farmer_rows.append([
+            farmer_name,
+            str(pledge.get("amount")),
+            address or "Address unavailable",
+        ])
+    farmer_table = Table(farmer_rows, colWidths=[180, 90, 250])
+    farmer_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e5e7eb")),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#d1d5db")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ]
+        )
+    )
+    elements.append(farmer_table)
+    elements.append(Spacer(1, 16))
+
+    elements.append(Paragraph("<b>Signatures</b>", styles["Heading3"]))
+    signature_rows = [["Signer", "Role", "Signed At"]]
+    for signer in signatures:
+        signed_at = signer.get("signed_at")
+        signed_at_text = signed_at.strftime("%Y-%m-%d %H:%M") if signed_at else "--"
+        signature_rows.append([
+            signer.get("signer_name"),
+            signer.get("role"),
+            signed_at_text,
+        ])
+    signature_table = Table(signature_rows, colWidths=[220, 100, 200])
+    signature_table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e5e7eb")),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#d1d5db")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ]
+        )
+    )
+    elements.append(signature_table)
+
+    doc.build(elements)
+    buffer.seek(0)
+    return buffer
 
 
 def _init_contract_tables():
@@ -394,7 +550,6 @@ class SignatureCreate(BaseModel):
     block_id: str
     signer_name: str
     role: Optional[str] = None
-    signature_data: Optional[str] = None
 
 
 class NewsSummaryRequest(BaseModel):
@@ -997,7 +1152,7 @@ def list_contract_signatures(block_id: str):
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
                 cur.execute(
                     """
-                    select signer_name, role, signed_at, signature_data
+                    select signer_name, role, signed_at
                     from contract_signatures
                     where block_id = %s
                     order by signed_at asc
@@ -1010,10 +1165,28 @@ def list_contract_signatures(block_id: str):
         conn.close()
 
 
+@app.get("/contracts/signatures/status")
+def get_signature_status(block_id: str, signer_name: str):
+    conn = _get_db_connection()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    select 1
+                    from contract_signatures
+                    where block_id = %s and signer_name = %s
+                    """,
+                    (block_id, signer_name),
+                )
+                has_signed = cur.fetchone() is not None
+        return {"block_id": block_id, "signer_name": signer_name, "has_signed": has_signed}
+    finally:
+        conn.close()
+
+
 @app.post("/contracts/signatures")
 def create_contract_signature(payload: SignatureCreate):
-    signature_data = payload.signature_data.strip() if payload.signature_data else None
-
     conn = _get_db_connection()
     try:
         with conn:
@@ -1047,11 +1220,11 @@ def create_contract_signature(payload: SignatureCreate):
                 cur.execute(
                     """
                     insert into contract_signatures
-                        (id, block_id, signer_name, role, signature_data)
+                        (id, block_id, signer_name, role)
                     values
-                        (%s, %s, %s, %s, %s)
+                        (%s, %s, %s, %s)
                     """,
-                    (uuid4(), payload.block_id, payload.signer_name, signer_role, signature_data),
+                    (uuid4(), payload.block_id, payload.signer_name, signer_role),
                 )
         return {"status": "ok"}
     finally:
@@ -1091,6 +1264,27 @@ def finalize_contract_block(block_id: str):
         return {"status": "ok"}
     finally:
         conn.close()
+
+
+@app.get("/contracts/blocks/{block_id}/pdf")
+def download_contract_pdf(block_id: str):
+    data = _get_contract_block_data(block_id)
+    block = data["block"]
+    bids = data["bids"]
+    pledges = data["pledges"]
+    signatures = data["signatures"]
+
+    winning_bid = next((bid for bid in bids if bid.get("status") == "won"), None)
+    if not winning_bid:
+        raise HTTPException(status_code=400, detail="Winning bid not found for this block.")
+
+    buffer = _build_contract_pdf(block, pledges, bids, signatures)
+    filename = f"contract_{block_id}.pdf"
+    return StreamingResponse(
+        buffer,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
 
 @app.get("/forecast")
 def generate_forecast():
