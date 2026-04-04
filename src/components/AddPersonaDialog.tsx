@@ -2,8 +2,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePersona } from "@/lib/PersonaContext";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import farmsData from "@/data/farms.json";
 import { ChickenMascot } from "./KampungIllustrations";
 
 const avatars = ["🧑‍🌾", "👨‍🌾", "🌾", "🐓", "🚛", "📦", "🐔", "🏠"];
@@ -18,6 +20,16 @@ export const AddPersonaDialog: React.FC<Props> = ({ open, onOpenChange }) => {
   const [name, setName] = useState("");
   const [role, setRole] = useState<"farmer" | "middleman">("farmer");
   const [district, setDistrict] = useState("");
+    const districts = useMemo(() => {
+      const list = new Set<string>();
+      (farmsData as any[]).forEach((farm) => {
+        if (farm.District && farm.District !== "Not Found") {
+          list.add(farm.District);
+        }
+      });
+      return Array.from(list).sort();
+    }, []);
+
   const [flockSize, setFlockSize] = useState("");
   const [avatar, setAvatar] = useState("🐓");
 
@@ -82,7 +94,16 @@ export const AddPersonaDialog: React.FC<Props> = ({ open, onOpenChange }) => {
           </div>
           <div>
             <Label className="font-handwriting text-lg">District</Label>
-            <Input value={district} onChange={(e) => setDistrict(e.target.value)} placeholder="e.g. Kampar" className="rounded-storybook border-2" />
+            <Select value={district} onValueChange={setDistrict}>
+              <SelectTrigger className="rounded-storybook border-2 mt-1">
+                <SelectValue placeholder="Select a district" />
+              </SelectTrigger>
+              <SelectContent>
+                {districts.map((d) => (
+                  <SelectItem key={d} value={d}>{d}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div>
             <Label className="font-handwriting text-lg">{role === "farmer" ? "Flock Size (kg)" : "Weekly Capacity (kg)"}</Label>

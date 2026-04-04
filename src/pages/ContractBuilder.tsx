@@ -2,6 +2,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
 import { usePersona } from "@/lib/PersonaContext";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/use-toast";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -148,6 +149,7 @@ function buildFallbackBlocks() {
 const ContractBuilder = () => {
   const { activePersona, targetDate } = usePersona();
   const isFarmer = activePersona.role === "farmer";
+  const { toast } = useToast();
 
   const [blocks, setBlocks] = useState(initialBlocks);
   const [selectedBlock, setSelectedBlock] = useState<any>(null);
@@ -255,9 +257,27 @@ const ContractBuilder = () => {
         }),
       });
       if (!response.ok) {
+        if (response.status === 409) {
+          let detail = "";
+          try {
+            const data = await response.json();
+            detail = data?.detail || "";
+          } catch (parseError) {
+            console.error(parseError);
+          }
+          setConfirmContext({
+            type: "pledge",
+            message: detail || "This pledge is outside the block's districts. Proceed anyway?",
+          });
+          setConfirmOpen(true);
+          return;
+        }
         throw new Error("Failed to save pledge");
       }
       await fetchBlocks();
+      if (confirmMismatch) {
+        toast({ title: "Pledge saved with district override" });
+      }
       setSelectedBlock(null);
       setPledgeAmount(5000);
       setPledgeDate(undefined);
@@ -331,9 +351,27 @@ const ContractBuilder = () => {
         }),
       });
       if (!response.ok) {
+        if (response.status === 409) {
+          let detail = "";
+          try {
+            const data = await response.json();
+            detail = data?.detail || "";
+          } catch (parseError) {
+            console.error(parseError);
+          }
+          setConfirmContext({
+            type: "bid",
+            message: detail || "This bid is outside the block's districts. Proceed anyway?",
+          });
+          setConfirmOpen(true);
+          return;
+        }
         throw new Error("Failed to save bid");
       }
       await fetchBlocks();
+      if (confirmMismatch) {
+        toast({ title: "Bid saved with district override" });
+      }
       setSelectedBlock(null);
       setBidPrice("");
     } catch (error) {
