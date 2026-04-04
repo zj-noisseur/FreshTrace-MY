@@ -394,7 +394,7 @@ class SignatureCreate(BaseModel):
     block_id: str
     signer_name: str
     role: str
-    signature_data: str
+    signature_data: Optional[str] = None
 
 
 class NewsSummaryRequest(BaseModel):
@@ -1015,8 +1015,7 @@ def create_contract_signature(payload: SignatureCreate):
     signer_role = (payload.role or "").lower()
     if signer_role not in {"farmer", "middleman"}:
         raise HTTPException(status_code=400, detail="Role must be 'farmer' or 'middleman'.")
-    if not payload.signature_data or not payload.signature_data.strip():
-        raise HTTPException(status_code=400, detail="Signature data is required.")
+    signature_data = payload.signature_data.strip() if payload.signature_data else None
 
     conn = _get_db_connection()
     try:
@@ -1049,7 +1048,7 @@ def create_contract_signature(payload: SignatureCreate):
                     values
                         (%s, %s, %s, %s, %s)
                     """,
-                    (uuid4(), payload.block_id, payload.signer_name, signer_role, payload.signature_data),
+                    (uuid4(), payload.block_id, payload.signer_name, signer_role, signature_data),
                 )
         return {"status": "ok"}
     finally:
