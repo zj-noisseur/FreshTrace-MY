@@ -44,6 +44,27 @@ const {
   const [analysisView, setAnalysisView] = useState<"paragraph" | "bullets">("paragraph");
   const [spreadStats, setSpreadStats] = useState({ avg: 0, max: 0, min: 0 });
 
+  const normalizeParagraph = (text: string | null) => {
+    if (!text) return "";
+    const trimmed = text.trim();
+    if (!trimmed) return "";
+    return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}...`;
+  };
+
+  const buildSpreadExplanation = () => {
+    if (!Number.isFinite(spreadStats.avg) || spreadStats.avg <= 0 || priceData.length === 0) {
+      return "The model's spread describes uncertainty around the median forecast. Wider bands mean higher risk and lower confidence in the price path.";
+    }
+    const first = priceData[0]?.spread ?? spreadStats.avg;
+    const last = priceData[priceData.length - 1]?.spread ?? spreadStats.avg;
+    const trend = last > first ? "widened" : last < first ? "tightened" : "stayed stable";
+    return (
+      `The model's spread describes uncertainty around the median forecast. Over the horizon, the band ${trend}, ` +
+      `averaging RM ${spreadStats.avg.toFixed(2)} (min RM ${spreadStats.min.toFixed(2)}, max RM ${spreadStats.max.toFixed(2)}). ` +
+      "Wider bands imply higher volatility risk and less confidence in the median path."
+    );
+  };
+
   const getAnalysisBullets = (text: string) => {
     if (!text) return [];
     const explicitBullets = text
@@ -301,7 +322,7 @@ const {
       >
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4"><h2 className="font-handwriting text-2xl font-bold">Why This Price? 🤔</h2><div className="flex bg-background border-2 border-foreground/20 rounded-xl p-1"><button disabled={isInsightsLoading} onClick={() => setInsightMode("prediction")} className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed ${insightMode === "prediction" ? "bg-primary text-primary-foreground shadow-sm" : "hover:bg-foreground/5 text-foreground/70"}`}>Model Prediction (Prior News)</button><button disabled={isInsightsLoading} onClick={() => setInsightMode("backtest")} className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed ${insightMode === "backtest" ? "bg-primary text-primary-foreground shadow-sm" : "hover:bg-foreground/5 text-foreground/70"}`}>Reality Backtest (8-Week Horizon)</button></div></div>
         
-        {llmEvaluation && (
+        {(llmEvaluation || marketData?.agentic_prior_news?.llm_summary) && (
           <div className="mb-6 p-4 rounded-storybook bg-primary/10 border-2 border-primary/20">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-2">
               <h3 className="font-bold flex items-center gap-2">
@@ -323,12 +344,25 @@ const {
               </div>
             </div>
             {analysisView === "paragraph" ? (
-              <p className="text-sm font-medium leading-relaxed whitespace-pre-line">
-                {llmEvaluation}
-              </p>
+              <div className="space-y-3">
+                <p className="text-sm font-medium leading-relaxed whitespace-pre-line">
+                  {normalizeParagraph(
+                    insightMode === "backtest"
+                      ? llmEvaluation
+                      : marketData?.agentic_prior_news?.llm_summary || llmEvaluation
+                  )}
+                </p>
+                <p className="text-sm font-medium leading-relaxed whitespace-pre-line">
+                  {buildSpreadExplanation()}
+                </p>
+              </div>
             ) : (
               <ul className="text-sm font-medium leading-relaxed list-disc pl-5 space-y-1">
-                {getAnalysisBullets(llmEvaluationBullets || llmEvaluation).map((sentence, idx) => (
+                {getAnalysisBullets(
+                  insightMode === "backtest"
+                    ? llmEvaluationBullets || llmEvaluation
+                    : marketData?.agentic_prior_news?.llm_summary || llmEvaluation
+                ).map((sentence, idx) => (
                   <li key={idx}>{sentence}</li>
                 ))}
               </ul>
