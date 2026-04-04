@@ -218,6 +218,12 @@ def _init_contract_tables():
                 )
                 cur.execute(
                     """
+                    alter table contract_signatures
+                    add column if not exists signature_data text
+                    """
+                )
+                cur.execute(
+                    """
                     create unique index if not exists contract_signatures_unique
                     on contract_signatures (block_id, signer_name)
                     """
@@ -388,6 +394,7 @@ class SignatureCreate(BaseModel):
     block_id: str
     signer_name: str
     role: str
+    signature_data: str
 
 
 class NewsSummaryRequest(BaseModel):
@@ -990,7 +997,7 @@ def list_contract_signatures(block_id: str):
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
                 cur.execute(
                     """
-                    select signer_name, role, signed_at
+                    select signer_name, role, signed_at, signature_data
                     from contract_signatures
                     where block_id = %s
                     order by signed_at asc
@@ -1008,6 +1015,8 @@ def create_contract_signature(payload: SignatureCreate):
     signer_role = (payload.role or "").lower()
     if signer_role not in {"farmer", "middleman"}:
         raise HTTPException(status_code=400, detail="Role must be 'farmer' or 'middleman'.")
+    if not payload.signature_data or not payload.signature_data.strip():
+        raise HTTPException(status_code=400, detail="Signature data is required.")
 
     conn = _get_db_connection()
     try:
@@ -1036,11 +1045,11 @@ def create_contract_signature(payload: SignatureCreate):
                 cur.execute(
                     """
                     insert into contract_signatures
-                        (id, block_id, signer_name, role)
+                        (id, block_id, signer_name, role, signature_data)
                     values
-                        (%s, %s, %s, %s)
+                        (%s, %s, %s, %s, %s)
                     """,
-                    (uuid4(), payload.block_id, payload.signer_name, signer_role),
+                    (uuid4(), payload.block_id, payload.signer_name, signer_role, payload.signature_data),
                 )
         return {"status": "ok"}
     finally:
