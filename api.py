@@ -789,38 +789,44 @@ def create_contract_pledge(payload: PledgeCreate):
 
 @app.post("/contracts/bids")
 def create_contract_bid(payload: BidCreate):
-    _require_persona(payload.middleman_name, "middleman")
-    conn = _get_db_connection()
     try:
-        with conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "select id from contract_blocks where id = %s",
-                    (payload.block_id,),
-                )
-                row = cur.fetchone()
-                if not row:
-                    raise HTTPException(status_code=404, detail="Block not found.")
+        _require_persona(payload.middleman_name, "middleman")
+        conn = _get_db_connection()
+        try:
+            with conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "select id from contract_blocks where id = %s",
+                        (payload.block_id,),
+                    )
+                    row = cur.fetchone()
+                    if not row:
+                        raise HTTPException(status_code=404, detail="Block not found.")
 
-                cur.execute(
-                    """
-                    insert into contract_bids
-                        (id, block_id, middleman_name, bid_price, status)
-                    values
-                        (%s, %s, %s, %s, %s)
-                    """
-                    ,
-                    (
-                        uuid4(),
-                        payload.block_id,
-                        payload.middleman_name,
-                        payload.bid_price,
-                        payload.status or "pending",
-                    ),
-                )
-        return {"status": "ok"}
-    finally:
-        conn.close()
+                    cur.execute(
+                        """
+                        insert into contract_bids
+                            (id, block_id, middleman_name, bid_price, status)
+                        values
+                            (%s, %s, %s, %s, %s)
+                        """
+                        ,
+                        (
+                            str(uuid4()),
+                            payload.block_id,
+                            payload.middleman_name,
+                            payload.bid_price,
+                            payload.status or "pending",
+                        ),
+                    )
+            return {"status": "ok"}
+        finally:
+            conn.close()
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error in create_contract_bid: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/forecast")
 def generate_forecast():
