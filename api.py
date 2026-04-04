@@ -697,72 +697,78 @@ def create_persona(payload: PersonaCreate):
 
 @app.post("/contracts/blocks")
 def create_contract_block(payload: BlockCreate):
-    block_id = f"block-{uuid4().hex[:8]}"
-    pledges = payload.pledges or []
-    current_volume = payload.current_volume
-    if pledges:
-        current_volume = sum(p.amount for p in pledges)
-    status = "bidding" if current_volume >= payload.target_volume else "funding"
-
-    conn = _get_db_connection()
     try:
-        with conn:
-            with conn.cursor() as cur:
-                creator_district = _ensure_persona_and_get_district(cur, payload.creator, "farmer")
-                cur.execute(
-                    "select 1 from contract_blocks where creator = %s",
-                    (payload.creator,),
-                )
-                if cur.fetchone():
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"{payload.creator} already has a cooperative offer.",
+        block_id = f"block-{uuid4().hex[:8]}"
+        pledges = payload.pledges or []
+        current_volume = payload.current_volume
+        if pledges:
+            current_volume = sum(p.amount for p in pledges)
+        status = "bidding" if current_volume >= payload.target_volume else "funding"
+
+        conn = _get_db_connection()
+        try:
+            with conn:
+                with conn.cursor() as cur:
+                    creator_district = _ensure_persona_and_get_district(cur, payload.creator, "farmer")
+                    cur.execute(
+                        "select 1 from contract_blocks where creator = %s",
+                        (payload.creator,),
                     )
-                districts = list(payload.districts or [])
-                if creator_district and creator_district not in districts:
-                    districts.append(creator_district)
-                cur.execute(
-                    """
-                    insert into contract_blocks
-                        (id, districts, target_volume, current_volume, desired_price, pickup_weeks,
-                         status, creator, terms, markers)
-                    values
-                        (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    """
-                    ,
-                    (
-                        block_id,
-                        Json(districts),
-                        payload.target_volume,
-                        current_volume,
-                        payload.desired_price,
-                        Json(payload.pickup_weeks),
-                        status,
-                        payload.creator,
-                        payload.terms,
-                        Json(payload.markers),
-                    ),
-                )
-                for pledge in pledges:
+                    if cur.fetchone():
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"{payload.creator} already has a cooperative offer.",
+                        )
+                    districts = list(payload.districts or [])
+                    if creator_district and creator_district not in districts:
+                        districts.append(creator_district)
                     cur.execute(
                         """
-                        insert into contract_pledges
-                            (id, block_id, farmer_name, amount, pref_date)
+                        insert into contract_blocks
+                            (id, districts, target_volume, current_volume, desired_price, pickup_weeks,
+                             status, creator, terms, markers)
                         values
-                            (%s, %s, %s, %s, %s)
+                            (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                         """
                         ,
                         (
-                            uuid4(),
                             block_id,
-                            pledge.farmer_name,
-                            pledge.amount,
-                            pledge.pref_date,
+                            Json(districts),
+                            payload.target_volume,
+                            current_volume,
+                            payload.desired_price,
+                            Json(payload.pickup_weeks),
+                            status,
+                            payload.creator,
+                            payload.terms,
+                            Json(payload.markers),
                         ),
                     )
-        return {"block_id": block_id}
-    finally:
-        conn.close()
+                    for pledge in pledges:
+                        cur.execute(
+                            """
+                            insert into contract_pledges
+                                (id, block_id, farmer_name, amount, pref_date)
+                            values
+                                (%s, %s, %s, %s, %s)
+                            """
+                            ,
+                            (
+                                uuid4(),
+                                block_id,
+                                pledge.farmer_name,
+                                pledge.amount,
+                                pledge.pref_date,
+                            ),
+                        )
+            return {"block_id": block_id}
+        finally:
+            conn.close()
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error in create_contract_block: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/contracts/pledges")
