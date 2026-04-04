@@ -11,7 +11,7 @@ plotly
 pydantic
 pydeck
 python-dotenv
-psycopg2-binary
+supabase
 reportlab
 requests
 streamlit

@@ -9,8 +9,7 @@ from datetime import datetime, timedelta
 from typing import List, Optional
 from uuid import uuid4
 
-import psycopg2
-from psycopg2.extras import Json, RealDictCursor
+from supabase import create_client, Client
 
 # Import our agentic backtesting news fetcher
 try:
@@ -141,148 +140,105 @@ except Exception as e:
     predictor = None
 
 
-def _get_db_connection():
-    db_url = os.getenv("DATABASE_URL")
-    if not db_url:
-        raise HTTPException(status_code=500, detail="DATABASE_URL is not set.")
-    return psycopg2.connect(db_url)
+_supabase_client: Optional[Client] = None
+
+
+def _get_supabase_client() -> Client:
+    global _supabase_client
+    if _supabase_client is not None:
+        return _supabase_client
+
+    url = os.getenv("SUPABASE_URL")
+    key = (
+        os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+        or os.getenv("SUPABASE_KEY")
+        or os.getenv("SUPABASE_ANON_KEY")
+    )
+    if not url or not key:
+        raise HTTPException(status_code=500, detail="Supabase credentials are not set.")
+
+    _supabase_client = create_client(url, key)
+    return _supabase_client
+
+
+def _require_supabase_ok(response, context: str):
+    error = getattr(response, "error", None)
+    if error:
+        message = getattr(error, "message", str(error))
+        raise HTTPException(status_code=500, detail=f"{context}: {message}")
+    return getattr(response, "data", None)
 
 
 def _init_contract_tables():
-    conn = _get_db_connection()
-    try:
-        with conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    create table if not exists personas (
-                        id uuid primary key,
-                        name text unique not null,
-                        role text not null,
-                        district text,
-                        created_at timestamptz default now()
-                    )
-                    """
-                )
-                cur.execute(
-                    """
-                    create table if not exists contract_blocks (
-                        id text primary key,
-                        districts jsonb not null,
-                        target_volume integer not null,
-                        current_volume integer not null,
-                        desired_price numeric not null,
-                        pickup_weeks jsonb not null,
-                        status text not null,
-                        creator text not null,
-                        terms text not null,
-                        markers jsonb not null,
-                        created_at timestamptz default now()
-                    )
-                    """
-                )
-                cur.execute(
-                    """
-                    create table if not exists contract_pledges (
-                        id uuid primary key,
-                        block_id text references contract_blocks(id) on delete cascade,
-                        farmer_name text not null,
-                        amount integer not null,
-                        pref_date text not null,
-                        created_at timestamptz default now()
-                    )
-                    """
-                )
-                cur.execute(
-                    """
-                    create table if not exists contract_bids (
-                        id uuid primary key,
-                        block_id text references contract_blocks(id) on delete cascade,
-                        middleman_name text not null,
-                        bid_price numeric not null,
-                        status text not null,
-                        created_at timestamptz default now()
-                    )
-                    """
-                )
-                should_seed_personas = os.getenv("SEED_PERSONAS", "true").lower() == "true"
-                if should_seed_personas:
-                    cur.execute("select count(*) from personas")
-                    has_personas = cur.fetchone()[0] > 0
-                    if not has_personas:
-                        for persona in PERSONA_SEEDS:
-                            cur.execute(
-                                """
-                                insert into personas (id, name, role, district)
-                                values (%s, %s, %s, %s)
-                                """,
-                                (uuid4(), persona["name"], persona["role"], persona["district"]),
-                            )
+    supabase = _get_supabase_client()
 
-                should_seed = os.getenv("SEED_CONTRACTS", "true").lower() == "true"
-                if should_seed:
-                    cur.execute("select count(*) from contract_blocks")
-                    has_rows = cur.fetchone()[0] > 0
-                    if not has_rows:
-                        for block in CONTRACT_SEED_BLOCKS:
-                            cur.execute(
-                                """
-                                insert into contract_blocks
-                                    (id, districts, target_volume, current_volume, desired_price, pickup_weeks,
-                                     status, creator, terms, markers)
-                                values
-                                    (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                                """
-                                ,
-                                (
-                                    block["id"],
-                                    Json(block["districts"]),
-                                    block["target_volume"],
-                                    block["current_volume"],
-                                    block["desired_price"],
-                                    Json(block["pickup_weeks"]),
-                                    block["status"],
-                                    block["creator"],
-                                    block["terms"],
-                                    Json(block["markers"]),
-                                ),
-                            )
-                            for pledge in block.get("pledges", []):
-                                cur.execute(
-                                    """
-                                    insert into contract_pledges
-                                        (id, block_id, farmer_name, amount, pref_date)
-                                    values
-                                        (%s, %s, %s, %s, %s)
-                                    """
-                                    ,
-                                    (
-                                        uuid4(),
-                                        block["id"],
-                                        pledge["farmer_name"],
-                                        pledge["amount"],
-                                        pledge["pref_date"],
-                                    ),
-                                )
-                            for bid in block.get("bids", []):
-                                cur.execute(
-                                    """
-                                    insert into contract_bids
-                                        (id, block_id, middleman_name, bid_price, status)
-                                    values
-                                        (%s, %s, %s, %s, %s)
-                                    """
-                                    ,
-                                    (
-                                        uuid4(),
-                                        block["id"],
-                                        bid["middleman_name"],
-                                        bid["bid_price"],
-                                        bid["status"],
-                                    ),
-                                )
-    finally:
-        conn.close()
+    should_seed_personas = os.getenv("SEED_PERSONAS", "true").lower() == "true"
+    if should_seed_personas:
+        persona_count = supabase.table("personas").select("id", count="exact").limit(1).execute()
+        _require_supabase_ok(persona_count, "Failed to read personas")
+        total_personas = persona_count.count if persona_count.count is not None else len(persona_count.data or [])
+        if total_personas == 0:
+            payload = [
+                {
+                    "id": str(uuid4()),
+                    "name": persona["name"],
+                    "role": persona["role"],
+                    "district": persona["district"],
+                }
+                for persona in PERSONA_SEEDS
+            ]
+            response = supabase.table("personas").insert(payload).execute()
+            _require_supabase_ok(response, "Failed to seed personas")
+
+    should_seed = os.getenv("SEED_CONTRACTS", "true").lower() == "true"
+    if should_seed:
+        block_count = supabase.table("contract_blocks").select("id", count="exact").limit(1).execute()
+        _require_supabase_ok(block_count, "Failed to read contract blocks")
+        total_blocks = block_count.count if block_count.count is not None else len(block_count.data or [])
+        if total_blocks == 0:
+            for block in CONTRACT_SEED_BLOCKS:
+                block_payload = {
+                    "id": block["id"],
+                    "districts": block["districts"],
+                    "target_volume": block["target_volume"],
+                    "current_volume": block["current_volume"],
+                    "desired_price": block["desired_price"],
+                    "pickup_weeks": block["pickup_weeks"],
+                    "status": block["status"],
+                    "creator": block["creator"],
+                    "terms": block["terms"],
+                    "markers": block["markers"],
+                }
+                response = supabase.table("contract_blocks").insert(block_payload).execute()
+                _require_supabase_ok(response, f"Failed to seed contract block {block['id']}")
+
+                pledges = [
+                    {
+                        "id": str(uuid4()),
+                        "block_id": block["id"],
+                        "farmer_name": pledge["farmer_name"],
+                        "amount": pledge["amount"],
+                        "pref_date": pledge["pref_date"],
+                    }
+                    for pledge in block.get("pledges", [])
+                ]
+                if pledges:
+                    response = supabase.table("contract_pledges").insert(pledges).execute()
+                    _require_supabase_ok(response, f"Failed to seed pledges for {block['id']}")
+
+                bids = [
+                    {
+                        "id": str(uuid4()),
+                        "block_id": block["id"],
+                        "middleman_name": bid["middleman_name"],
+                        "bid_price": bid["bid_price"],
+                        "status": bid["status"],
+                    }
+                    for bid in block.get("bids", [])
+                ]
+                if bids:
+                    response = supabase.table("contract_bids").insert(bids).execute()
+                    _require_supabase_ok(response, f"Failed to seed bids for {block['id']}")
 
 
 @app.on_event("startup")
@@ -363,58 +319,55 @@ def _format_block(row: dict, pledges_by_block: dict, bids_by_block: dict) -> dic
 
 
 def _fetch_contract_blocks() -> List[dict]:
-    conn = _get_db_connection()
-    try:
-        with conn:
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute("select * from contract_blocks order by created_at desc")
-                blocks = cur.fetchall()
-                cur.execute("select * from contract_pledges")
-                pledges = cur.fetchall()
-                cur.execute("select * from contract_bids")
-                bids = cur.fetchall()
+    supabase = _get_supabase_client()
+    blocks_response = supabase.table("contract_blocks").select("*").order("created_at", desc=True).execute()
+    blocks = _require_supabase_ok(blocks_response, "Failed to fetch contract blocks") or []
 
-        pledges_by_block = {}
-        for pledge in pledges:
-            pledges_by_block.setdefault(pledge["block_id"], []).append(
-                {
-                    "farmerName": pledge["farmer_name"],
-                    "amount": pledge["amount"],
-                    "prefDate": pledge["pref_date"],
-                }
-            )
+    pledges_response = supabase.table("contract_pledges").select("*").execute()
+    pledges = _require_supabase_ok(pledges_response, "Failed to fetch pledges") or []
 
-        bids_by_block = {}
-        for bid in bids:
-            bids_by_block.setdefault(bid["block_id"], []).append(
-                {
-                    "middlemanName": bid["middleman_name"],
-                    "bidPrice": float(bid["bid_price"]),
-                    "status": bid["status"],
-                }
-            )
+    bids_response = supabase.table("contract_bids").select("*").execute()
+    bids = _require_supabase_ok(bids_response, "Failed to fetch bids") or []
 
-        return [_format_block(row, pledges_by_block, bids_by_block) for row in blocks]
-    finally:
-        conn.close()
+    pledges_by_block = {}
+    for pledge in pledges:
+        pledges_by_block.setdefault(pledge["block_id"], []).append(
+            {
+                "farmerName": pledge["farmer_name"],
+                "amount": pledge["amount"],
+                "prefDate": pledge["pref_date"],
+            }
+        )
+
+    bids_by_block = {}
+    for bid in bids:
+        bids_by_block.setdefault(bid["block_id"], []).append(
+            {
+                "middlemanName": bid["middleman_name"],
+                "bidPrice": float(bid["bid_price"]),
+                "status": bid["status"],
+            }
+        )
+
+    return [_format_block(row, pledges_by_block, bids_by_block) for row in blocks]
 
 
 def _require_persona(name: str, role: str) -> None:
-    conn = _get_db_connection()
-    try:
-        with conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "select 1 from personas where name = %s and role = %s",
-                    (name, role),
-                )
-                if not cur.fetchone():
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"Persona '{name}' with role '{role}' does not exist.",
-                    )
-    finally:
-        conn.close()
+    supabase = _get_supabase_client()
+    response = (
+        supabase.table("personas")
+        .select("id")
+        .eq("name", name)
+        .eq("role", role)
+        .limit(1)
+        .execute()
+    )
+    data = _require_supabase_ok(response, "Failed to validate persona") or []
+    if not data:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Persona '{name}' with role '{role}' does not exist.",
+        )
 
 
 @app.post("/api/summarize-news")
@@ -646,37 +599,38 @@ def list_contract_blocks():
 
 @app.get("/personas")
 def list_personas():
-    conn = _get_db_connection()
-    try:
-        with conn:
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute("select name, role, district, created_at from personas order by created_at desc")
-                rows = cur.fetchall()
-        return {"personas": rows}
-    finally:
-        conn.close()
+    supabase = _get_supabase_client()
+    response = (
+        supabase.table("personas")
+        .select("name, role, district, created_at")
+        .order("created_at", desc=True)
+        .execute()
+    )
+    rows = _require_supabase_ok(response, "Failed to fetch personas") or []
+    return {"personas": rows}
 
 
 @app.post("/personas")
 def create_persona(payload: PersonaCreate):
-    conn = _get_db_connection()
-    try:
-        with conn:
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute(
-                    """
-                    insert into personas (id, name, role, district)
-                    values (%s, %s, %s, %s)
-                    on conflict (name)
-                    do update set role = excluded.role, district = excluded.district
-                    returning name, role, district
-                    """,
-                    (uuid4(), payload.name, payload.role, payload.district),
-                )
-                row = cur.fetchone()
-        return {"persona": row}
-    finally:
-        conn.close()
+    supabase = _get_supabase_client()
+    upsert_payload = {
+        "id": str(uuid4()),
+        "name": payload.name,
+        "role": payload.role,
+        "district": payload.district,
+    }
+    response = supabase.table("personas").upsert(upsert_payload, on_conflict="name").execute()
+    _require_supabase_ok(response, "Failed to upsert persona")
+
+    fetch_response = (
+        supabase.table("personas")
+        .select("name, role, district")
+        .eq("name", payload.name)
+        .limit(1)
+        .execute()
+    )
+    rows = _require_supabase_ok(fetch_response, "Failed to fetch persona") or []
+    return {"persona": rows[0] if rows else None}
 
 
 @app.post("/contracts/blocks")
@@ -689,132 +643,105 @@ def create_contract_block(payload: BlockCreate):
         current_volume = sum(p.amount for p in pledges)
     status = "bidding" if current_volume >= payload.target_volume else "funding"
 
-    conn = _get_db_connection()
-    try:
-        with conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    insert into contract_blocks
-                        (id, districts, target_volume, current_volume, desired_price, pickup_weeks,
-                         status, creator, terms, markers)
-                    values
-                        (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    """
-                    ,
-                    (
-                        block_id,
-                        Json(payload.districts),
-                        payload.target_volume,
-                        current_volume,
-                        payload.desired_price,
-                        Json(payload.pickup_weeks),
-                        status,
-                        payload.creator,
-                        payload.terms,
-                        Json(payload.markers),
-                    ),
-                )
-                for pledge in pledges:
-                    cur.execute(
-                        """
-                        insert into contract_pledges
-                            (id, block_id, farmer_name, amount, pref_date)
-                        values
-                            (%s, %s, %s, %s, %s)
-                        """
-                        ,
-                        (
-                            uuid4(),
-                            block_id,
-                            pledge.farmer_name,
-                            pledge.amount,
-                            pledge.pref_date,
-                        ),
-                    )
-        return {"block_id": block_id}
-    finally:
-        conn.close()
+    supabase = _get_supabase_client()
+    block_payload = {
+        "id": block_id,
+        "districts": payload.districts,
+        "target_volume": payload.target_volume,
+        "current_volume": current_volume,
+        "desired_price": payload.desired_price,
+        "pickup_weeks": payload.pickup_weeks,
+        "status": status,
+        "creator": payload.creator,
+        "terms": payload.terms,
+        "markers": payload.markers,
+    }
+    response = supabase.table("contract_blocks").insert(block_payload).execute()
+    _require_supabase_ok(response, "Failed to create contract block")
+
+    if pledges:
+        pledge_payload = [
+            {
+                "id": str(uuid4()),
+                "block_id": block_id,
+                "farmer_name": pledge.farmer_name,
+                "amount": pledge.amount,
+                "pref_date": pledge.pref_date,
+            }
+            for pledge in pledges
+        ]
+        response = supabase.table("contract_pledges").insert(pledge_payload).execute()
+        _require_supabase_ok(response, "Failed to create pledges")
+
+    return {"block_id": block_id}
 
 
 @app.post("/contracts/pledges")
 def create_contract_pledge(payload: PledgeCreate):
     _require_persona(payload.farmer_name, "farmer")
-    conn = _get_db_connection()
-    try:
-        with conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "select target_volume, current_volume from contract_blocks where id = %s",
-                    (payload.block_id,),
-                )
-                row = cur.fetchone()
-                if not row:
-                    raise HTTPException(status_code=404, detail="Block not found.")
+    supabase = _get_supabase_client()
+    block_response = (
+        supabase.table("contract_blocks")
+        .select("target_volume, current_volume")
+        .eq("id", payload.block_id)
+        .limit(1)
+        .execute()
+    )
+    blocks = _require_supabase_ok(block_response, "Failed to load contract block") or []
+    if not blocks:
+        raise HTTPException(status_code=404, detail="Block not found.")
 
-                target_volume, current_volume = row
-                new_volume = current_volume + payload.amount
-                status = "bidding" if new_volume >= target_volume else "funding"
+    target_volume = blocks[0]["target_volume"]
+    current_volume = blocks[0]["current_volume"]
+    new_volume = current_volume + payload.amount
+    status = "bidding" if new_volume >= target_volume else "funding"
 
-                cur.execute(
-                    "update contract_blocks set current_volume = %s, status = %s where id = %s",
-                    (new_volume, status, payload.block_id),
-                )
-                cur.execute(
-                    """
-                    insert into contract_pledges
-                        (id, block_id, farmer_name, amount, pref_date)
-                    values
-                        (%s, %s, %s, %s, %s)
-                    """
-                    ,
-                    (
-                        uuid4(),
-                        payload.block_id,
-                        payload.farmer_name,
-                        payload.amount,
-                        payload.pref_date,
-                    ),
-                )
-        return {"status": "ok"}
-    finally:
-        conn.close()
+    update_response = (
+        supabase.table("contract_blocks")
+        .update({"current_volume": new_volume, "status": status})
+        .eq("id", payload.block_id)
+        .execute()
+    )
+    _require_supabase_ok(update_response, "Failed to update contract block")
+
+    pledge_payload = {
+        "id": str(uuid4()),
+        "block_id": payload.block_id,
+        "farmer_name": payload.farmer_name,
+        "amount": payload.amount,
+        "pref_date": payload.pref_date,
+    }
+    insert_response = supabase.table("contract_pledges").insert(pledge_payload).execute()
+    _require_supabase_ok(insert_response, "Failed to create pledge")
+
+    return {"status": "ok"}
 
 
 @app.post("/contracts/bids")
 def create_contract_bid(payload: BidCreate):
     _require_persona(payload.middleman_name, "middleman")
-    conn = _get_db_connection()
-    try:
-        with conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "select id from contract_blocks where id = %s",
-                    (payload.block_id,),
-                )
-                row = cur.fetchone()
-                if not row:
-                    raise HTTPException(status_code=404, detail="Block not found.")
+    supabase = _get_supabase_client()
+    block_response = (
+        supabase.table("contract_blocks")
+        .select("id")
+        .eq("id", payload.block_id)
+        .limit(1)
+        .execute()
+    )
+    block = _require_supabase_ok(block_response, "Failed to load contract block") or []
+    if not block:
+        raise HTTPException(status_code=404, detail="Block not found.")
 
-                cur.execute(
-                    """
-                    insert into contract_bids
-                        (id, block_id, middleman_name, bid_price, status)
-                    values
-                        (%s, %s, %s, %s, %s)
-                    """
-                    ,
-                    (
-                        uuid4(),
-                        payload.block_id,
-                        payload.middleman_name,
-                        payload.bid_price,
-                        payload.status or "pending",
-                    ),
-                )
-        return {"status": "ok"}
-    finally:
-        conn.close()
+    bid_payload = {
+        "id": str(uuid4()),
+        "block_id": payload.block_id,
+        "middleman_name": payload.middleman_name,
+        "bid_price": payload.bid_price,
+        "status": payload.status or "pending",
+    }
+    response = supabase.table("contract_bids").insert(bid_payload).execute()
+    _require_supabase_ok(response, "Failed to create bid")
+    return {"status": "ok"}
 
 @app.get("/forecast")
 def generate_forecast():
