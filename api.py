@@ -393,7 +393,7 @@ class BidCreate(BaseModel):
 class SignatureCreate(BaseModel):
     block_id: str
     signer_name: str
-    role: str
+    role: Optional[str] = None
     signature_data: Optional[str] = None
 
 
@@ -1012,9 +1012,6 @@ def list_contract_signatures(block_id: str):
 
 @app.post("/contracts/signatures")
 def create_contract_signature(payload: SignatureCreate):
-    signer_role = (payload.role or "").lower()
-    if signer_role not in {"farmer", "middleman"}:
-        raise HTTPException(status_code=400, detail="Role must be 'farmer' or 'middleman'.")
     signature_data = payload.signature_data.strip() if payload.signature_data else None
 
     conn = _get_db_connection()
@@ -1029,6 +1026,12 @@ def create_contract_signature(payload: SignatureCreate):
                 is_middleman = payload.signer_name == middleman_name
                 if not (is_farmer or is_middleman):
                     raise HTTPException(status_code=400, detail="Signer is not eligible for this block.")
+
+                signer_role = (payload.role or "").lower()
+                if not signer_role:
+                    signer_role = "farmer" if is_farmer else "middleman"
+                if signer_role not in {"farmer", "middleman"}:
+                    raise HTTPException(status_code=400, detail="Role must be 'farmer' or 'middleman'.")
                 if is_farmer and signer_role != "farmer":
                     raise HTTPException(status_code=400, detail="Signer role does not match farmer.")
                 if is_middleman and signer_role != "middleman":
