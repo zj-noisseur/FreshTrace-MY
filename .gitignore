@@ -7,3 +7,4 @@ __pycache__/
 *.pyc
 utils/__pycache__/
 utils/cloud_ready/__pycache__/
+.env
