@@ -1,5 +1,5 @@
 -- Clear only contract data
-TRUNCATE contract_bids, contract_pledges, contract_blocks RESTART IDENTITY CASCADE;
+TRUNCATE contract_signatures, contract_bids, contract_pledges, contract_blocks RESTART IDENTITY CASCADE;
 
 -- Re-seed blocks (A, B, C)
 INSERT INTO contract_blocks (id, districts, target_volume, current_volume, desired_price, pickup_weeks, status, creator, terms, markers) VALUES

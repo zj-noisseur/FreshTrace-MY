@@ -207,6 +207,29 @@ def _init_contract_tables():
                 )
                 cur.execute(
                     """
+                    create table if not exists contract_signatures (
+                        id uuid primary key,
+                        block_id text references contract_blocks(id) on delete cascade,
+                        signer_name text not null,
+                        role text not null,
+                        signed_at timestamptz default now()
+                    )
+                    """
+                )
+                cur.execute(
+                    """
+                    create unique index if not exists contract_signatures_unique
+                    on contract_signatures (block_id, signer_name)
+                    """
+                )
+                cur.execute(
+                    """
+                    create index if not exists contract_signatures_block
+                    on contract_signatures (block_id)
+                    """
+                )
+                cur.execute(
+                    """
                     create table if not exists market_insights_cache (
                         id uuid primary key,
                         target_date date not null,
@@ -361,6 +384,12 @@ class BidCreate(BaseModel):
     confirm_mismatch: Optional[bool] = False
 
 
+class SignatureCreate(BaseModel):
+    block_id: str
+    signer_name: str
+    role: str
+
+
 class NewsSummaryRequest(BaseModel):
     title: str
     content: Optional[str] = ""
@@ -451,6 +480,39 @@ def _ensure_persona_and_get_district(cur, name: str, role: str) -> Optional[str]
             detail=f"Persona '{name}' with role '{role}' does not exist.",
         )
     return row[0]
+
+
+def _get_required_signers(cur, block_id: str) -> dict:
+    cur.execute(
+        "select status from contract_blocks where id = %s",
+        (block_id,),
+    )
+    block_row = cur.fetchone()
+    if not block_row:
+        raise HTTPException(status_code=404, detail="Block not found.")
+    if block_row[0] != "pending_signature":
+        raise HTTPException(status_code=400, detail="Block is not pending signature.")
+
+    cur.execute(
+        "select farmer_name from contract_pledges where block_id = %s",
+        (block_id,),
+    )
+    farmer_names = [row[0] for row in cur.fetchall()]
+
+    cur.execute(
+        "select middleman_name from contract_bids where block_id = %s and status = 'won'",
+        (block_id,),
+    )
+    bidder_row = cur.fetchone()
+    middleman_name = bidder_row[0] if bidder_row else None
+
+    if not middleman_name:
+        raise HTTPException(status_code=400, detail="Winning bidder not found for this block.")
+
+    return {
+        "farmer_names": sorted(set(farmer_names)),
+        "middleman_name": middleman_name,
+    }
 
 
 @app.post("/api/summarize-news")
@@ -918,6 +980,106 @@ def create_contract_bid(payload: BidCreate):
     except Exception as e:
         print(f"Error in create_contract_bid: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/contracts/signatures")
+def list_contract_signatures(block_id: str):
+    conn = _get_db_connection()
+    try:
+        with conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute(
+                    """
+                    select signer_name, role, signed_at
+                    from contract_signatures
+                    where block_id = %s
+                    order by signed_at asc
+                    """,
+                    (block_id,),
+                )
+                rows = cur.fetchall()
+        return {"signatures": rows}
+    finally:
+        conn.close()
+
+
+@app.post("/contracts/signatures")
+def create_contract_signature(payload: SignatureCreate):
+    signer_role = (payload.role or "").lower()
+    if signer_role not in {"farmer", "middleman"}:
+        raise HTTPException(status_code=400, detail="Role must be 'farmer' or 'middleman'.")
+
+    conn = _get_db_connection()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                required = _get_required_signers(cur, payload.block_id)
+                farmer_names = required["farmer_names"]
+                middleman_name = required["middleman_name"]
+
+                is_farmer = payload.signer_name in farmer_names
+                is_middleman = payload.signer_name == middleman_name
+                if not (is_farmer or is_middleman):
+                    raise HTTPException(status_code=400, detail="Signer is not eligible for this block.")
+                if is_farmer and signer_role != "farmer":
+                    raise HTTPException(status_code=400, detail="Signer role does not match farmer.")
+                if is_middleman and signer_role != "middleman":
+                    raise HTTPException(status_code=400, detail="Signer role does not match middleman.")
+
+                cur.execute(
+                    "select 1 from contract_signatures where block_id = %s and signer_name = %s",
+                    (payload.block_id, payload.signer_name),
+                )
+                if cur.fetchone():
+                    raise HTTPException(status_code=400, detail="Signature already recorded.")
+
+                cur.execute(
+                    """
+                    insert into contract_signatures
+                        (id, block_id, signer_name, role)
+                    values
+                        (%s, %s, %s, %s)
+                    """,
+                    (uuid4(), payload.block_id, payload.signer_name, signer_role),
+                )
+        return {"status": "ok"}
+    finally:
+        conn.close()
+
+
+@app.post("/contracts/blocks/{block_id}/finalize")
+def finalize_contract_block(block_id: str):
+    conn = _get_db_connection()
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                required = _get_required_signers(cur, block_id)
+                required_signers = set(required["farmer_names"] + [required["middleman_name"]])
+
+                cur.execute(
+                    "select signer_name from contract_signatures where block_id = %s",
+                    (block_id,),
+                )
+                signed_names = {row[0] for row in cur.fetchall()}
+
+                missing = sorted(required_signers - signed_names)
+                if missing:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Missing signatures: {', '.join(missing)}",
+                    )
+
+                cur.execute(
+                    "delete from contract_signatures where block_id = %s",
+                    (block_id,),
+                )
+                cur.execute(
+                    "update contract_blocks set status = 'closed' where id = %s",
+                    (block_id,),
+                )
+        return {"status": "ok"}
+    finally:
+        conn.close()
 
 @app.get("/forecast")
 def generate_forecast():
