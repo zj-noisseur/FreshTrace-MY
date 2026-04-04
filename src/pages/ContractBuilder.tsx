@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -170,6 +171,11 @@ const ContractBuilder = () => {
 
   // Bid Form State
   const [bidPrice, setBidPrice] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmContext, setConfirmContext] = useState<null | {
+    type: "pledge" | "bid";
+    message: string;
+  }>(null);
 
   const fetchBlocks = async () => {
     try {
@@ -219,9 +225,22 @@ const ContractBuilder = () => {
     }, 100);
   };
 
-  const handlePledge = async () => {
+  const openMismatchConfirm = (type: "pledge" | "bid", block: any) => {
+    const districts = Array.isArray(block?.districts) ? block.districts : [];
+    const personaDistrict = activePersona.district;
+    const mismatchMessage = `Your district (${personaDistrict}) is outside this block's districts (${districts.join(", ")}). Proceed anyway?`;
+    setConfirmContext({ type, message: mismatchMessage });
+    setConfirmOpen(true);
+  };
+
+  const submitPledge = async (confirmMismatch: boolean) => {
     if (!pledgeDate) return alert("Please pick a pledge date.");
     if (!selectedBlock) return;
+    const districts = Array.isArray(selectedBlock.districts) ? selectedBlock.districts : [];
+    if (!confirmMismatch && activePersona.district && !districts.includes(activePersona.district)) {
+      openMismatchConfirm("pledge", selectedBlock);
+      return;
+    }
     const formattedPledgeDate = format(pledgeDate, "PPP");
     try {
       const response = await fetch(`${API_BASE}/contracts/pledges`, {
@@ -232,6 +251,7 @@ const ContractBuilder = () => {
           farmer_name: activePersona.name,
           amount: Number(pledgeAmount),
           pref_date: formattedPledgeDate,
+          confirm_mismatch: confirmMismatch,
         }),
       });
       if (!response.ok) {
@@ -245,6 +265,10 @@ const ContractBuilder = () => {
       console.error(error);
       alert("Unable to save pledge right now.");
     }
+  };
+
+  const handlePledge = async () => {
+    await submitPledge(false);
   };
 
   const handleCreateBlock = async () => {
@@ -287,8 +311,13 @@ const ContractBuilder = () => {
     return `${uniqueFarmers.join(", ")} - ${block.districts.join(" & ")}`;
   };
 
-  const handleBid = async () => {
+  const submitBid = async (confirmMismatch: boolean) => {
     if (!selectedBlock) return;
+    const districts = Array.isArray(selectedBlock.districts) ? selectedBlock.districts : [];
+    if (!confirmMismatch && activePersona.district && !districts.includes(activePersona.district)) {
+      openMismatchConfirm("bid", selectedBlock);
+      return;
+    }
     try {
       const response = await fetch(`${API_BASE}/contracts/bids`, {
         method: "POST",
@@ -298,6 +327,7 @@ const ContractBuilder = () => {
           middleman_name: activePersona.name,
           bid_price: Number(bidPrice),
           status: "pending",
+          confirm_mismatch: confirmMismatch,
         }),
       });
       if (!response.ok) {
@@ -310,6 +340,10 @@ const ContractBuilder = () => {
       console.error(error);
       alert("Unable to submit the bid right now.");
     }
+  };
+
+  const handleBid = async () => {
+    await submitBid(false);
   };
 
   const districtFilter = useMemo(() => {
@@ -721,6 +755,32 @@ const ContractBuilder = () => {
           </Card>
         </motion.div>
       )}
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>District mismatch</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmContext?.message || "This action is outside the block's districts. Proceed?"}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (confirmContext?.type === "pledge") {
+                  submitPledge(true);
+                } else if (confirmContext?.type === "bid") {
+                  submitBid(true);
+                }
+                setConfirmContext(null);
+                setConfirmOpen(false);
+              }}
+            >
+              Proceed
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
